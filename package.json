@@ -1,0 +1,20 @@
+{
+  "name": "pi-purge",
+  "version": "0.1.0",
+  "description": "Breakout-layer prompt placement for pi: named sections, breakout-first tail anchor, prompt source chain, refusal retry.",
+  "type": "module",
+  "keywords": [
+    "pi-package",
+    "pi-extension"
+  ],
+  "license": "MIT",
+  "pi": {
+    "extensions": ["./src/index.ts"]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
