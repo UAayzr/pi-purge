@@ -1,7 +1,10 @@
 // language: TypeScript, file: src/blocks.ts, runtime: Node 18+, target: pi extension host
-// SYSTEM.md 的 25 块：0 = 开头那句（head），1..24 = 文件顺序的 § 块。
-// 编号与 /purge 列表里给用户看的编号一致；assemble() 把 0 号放到最尾部。
+// SYSTEM 文件的块：0 = 开头那句（head），1..N = 文件顺序的 § 块（子编号如 §9a 也算一块）。
+// 编号与 /purge list 里给用户看的编号一致；assemble() 把 0 号放到最尾部。
+import fs from "node:fs";
+import { systemPromptPath } from "./config.ts";
 import { splitSections, type Block } from "./split.ts";
+import type { Style } from "./switches.ts";
 
 export type SysBlock = {
   num: number;
@@ -17,7 +20,7 @@ function headingOf(text: string): string {
   return first.replace(/\s+/g, " ").trim();
 }
 
-/** 把整份 SYSTEM.md 切成 25 块（0=head，1..24=§ 块，按文件顺序）。 */
+/** 把整份提示词切成块（0=head，1..N=§ 块，按文件顺序）。块数由文件决定。 */
 export function splitSystem(text: string): SysBlock[] {
   const blocks: Block[] = splitSections(text);
   return blocks.map((b, i) => ({
@@ -29,7 +32,7 @@ export function splitSystem(text: string): SysBlock[] {
   }));
 }
 
-/** 按开关拼回整段：1..24 原序在前，0 号（head）放最尾；关掉的块整块删掉。 */
+/** 按开关拼回整段：1..N 原序在前，0 号（head）放最尾；关掉的块整块删掉。 */
 export function assemble(blocks: SysBlock[], on: (num: number) => boolean): string {
   const parts: string[] = [];
   for (const b of blocks) {
@@ -44,4 +47,27 @@ export function assemble(blocks: SysBlock[], on: (num: number) => boolean): stri
 /** 编号 → 块（找不到返回 undefined）。 */
 export function blockByNum(blocks: SysBlock[], num: number): SysBlock | undefined {
   return blocks.find((b) => b.num === num);
+}
+
+/** 读某个风格的块；文件不在 / 读不了返回空数组。 */
+export function loadStyleBlocks(style: Style): SysBlock[] {
+  try {
+    return splitSystem(fs.readFileSync(systemPromptPath(style), "utf8"));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 当前风格实际能用的块。风格文件不在（还没生成 / 被删）就回落原版 ——
+ * 这一轮不能因为选了空风格就没有提示词。fellBack 告诉调用方要不要说明一句。
+ */
+export function activeStyleBlocks(style: Style): {
+  blocks: SysBlock[];
+  style: Style;
+  fellBack: boolean;
+} {
+  const blocks = loadStyleBlocks(style);
+  if (blocks.length > 0 || style === "原版") return { blocks, style, fellBack: false };
+  return { blocks: loadStyleBlocks("原版"), style: "原版", fellBack: true };
 }

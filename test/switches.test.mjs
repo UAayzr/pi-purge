@@ -10,8 +10,19 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const src = path.join(here, "..", "src");
 const mod = (name) => pathToFileURL(path.join(src, name)).href;
 
-const { loadSwitches, saveSwitches, switchPath, fakeChatKeyOfNum, blockKeyOfNum, defaultSwitches } =
-  await import(mod("switches.ts"));
+const {
+  loadSwitches,
+  saveSwitches,
+  switchPath,
+  defaultSwitches,
+  resolveStyle,
+  isBlockOn,
+  setBlock,
+  blockKeyOfNum,
+  fakeChatKeyOfNum,
+  FAKE_CHAT_KEYS,
+  STYLES,
+} = await import(mod("switches.ts"));
 
 function withTempHome(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "purge-home-"));
@@ -26,53 +37,112 @@ function withTempHome(fn) {
   }
 }
 
-test("loadSwitches: 文件不存在 → 全开", () => {
+test("loadSwitches: 文件不存在 → 块全开、伪造聊天全关，风格为原版", () => {
   withTempHome(() => {
     const s = loadSwitches();
-    for (let i = 0; i <= 24; i += 1) assert.equal(s.块[String(i)], true);
-    assert.equal(s.伪造聊天["协议段"], true);
-    assert.equal(s.伪造聊天["承诺轮1"], true);
-    assert.equal(s.伪造聊天["承诺轮2"], true);
-    assert.equal(s.伪造聊天["伪造思考"], true);
+    assert.equal(s.风格, "原版");
+    for (let i = 0; i <= 40; i += 1) assert.equal(isBlockOn(s, i), true, `块 ${i} 默认开`);
+    for (const k of FAKE_CHAT_KEYS) assert.equal(s.伪造聊天[k], false);
     assert.equal(switchPath().endsWith("sections.json"), true);
   });
 });
 
-test("saveSwitches → loadSwitches 往返：false 保留，缺键视 true", () => {
+test("块开关按风格分开", () => {
   withTempHome(() => {
     const s = defaultSwitches();
-    s.块["6"] = false;
-    s.伪造聊天["承诺轮2"] = false;
+    setBlock(s, 6, false);
+    s.风格 = "neko";
+    assert.equal(isBlockOn(s, 6), true, "neko 的 6 号没被原版影响");
+    setBlock(s, 6, false);
+    s.风格 = "原版";
+    assert.equal(isBlockOn(s, 6), false);
     saveSwitches(s);
+
     const back = loadSwitches();
-    assert.equal(back.块["6"], false);
-    assert.equal(back.伪造聊天["承诺轮2"], false);
-    assert.equal(back.块["5"], true);
-    assert.equal(back.伪造聊天["协议段"], true);
+    assert.equal(isBlockOn(back, 6), false, "原版 6 号关");
+    back.风格 = "neko";
+    assert.equal(isBlockOn(back, 6), false, "neko 6 号也关");
+    back.风格 = "原版";
+    setBlock(back, 9, false);
+    saveSwitches(back);
+    const again = loadSwitches();
+    again.风格 = "neko";
+    assert.equal(isBlockOn(again, 9), true, "neko 的 9 号仍是开");
   });
 });
 
-test("loadSwitches: 旧文件少键 / 坏 JSON → 其余按 true", () => {
+test("saveSwitches 只落盘显式 false（稀疏）", () => {
+  withTempHome((dir) => {
+    const s = defaultSwitches();
+    setBlock(s, 3, true);
+    setBlock(s, 6, false);
+    saveSwitches(s);
+    const raw = JSON.parse(fs.readFileSync(path.join(dir, "sections.json"), "utf8"));
+    assert.deepEqual(raw.块["原版"], { "6": false }, "显式 true 不落盘");
+    assert.equal(raw.风格, "原版");
+  });
+});
+
+test("旧扁平格式 块 仍可读（当作原版）", () => {
   withTempHome((dir) => {
     fs.writeFileSync(path.join(dir, "sections.json"), JSON.stringify({ 块: { "6": false } }), "utf8");
     const s = loadSwitches();
-    assert.equal(s.块["6"], false);
-    assert.equal(s.块["7"], true);
-    assert.equal(s.伪造聊天["协议段"], true);
-
-    fs.writeFileSync(path.join(dir, "sections.json"), "{ not json", "utf8");
-    const s2 = loadSwitches();
-    assert.equal(s2.块["6"], true);
+    assert.equal(s.风格, "原版");
+    assert.equal(isBlockOn(s, 6), false);
+    assert.equal(isBlockOn(s, 7), true);
+    for (const k of FAKE_CHAT_KEYS) assert.equal(s.伪造聊天[k], false);
   });
 });
 
-test("编号映射：0–24 是块，25–28 是伪造聊天", () => {
+test("伪造聊天可单独打开，保存后不会丢", () => {
+  withTempHome(() => {
+    const s = defaultSwitches();
+    s.伪造聊天["协议段"] = true;
+    s.伪造聊天["承诺轮2"] = true;
+    saveSwitches(s);
+    const back = loadSwitches();
+    assert.equal(back.伪造聊天["协议段"], true);
+    assert.equal(back.伪造聊天["承诺轮1"], false);
+    assert.equal(back.伪造聊天["承诺轮2"], true);
+    assert.equal(back.伪造聊天["伪造思考"], false);
+  });
+});
+
+test("旧字段名 人格 仍可读", () => {
+  withTempHome((dir) => {
+    fs.writeFileSync(path.join(dir, "sections.json"), JSON.stringify({ 人格: "neko" }), "utf8");
+    assert.equal(loadSwitches().风格, "neko");
+  });
+});
+
+test("坏 JSON / 不认识的风格名 → 回落原版", () => {
+  withTempHome((dir) => {
+    fs.writeFileSync(path.join(dir, "sections.json"), "{ not json", "utf8");
+    assert.equal(loadSwitches().风格, "原版");
+
+    fs.writeFileSync(path.join(dir, "sections.json"), JSON.stringify({ 风格: "不存在" }), "utf8");
+    const s = loadSwitches();
+    assert.equal(s.风格, "原版");
+    assert.equal(isBlockOn(s, 6), true);
+  });
+});
+
+test("resolveStyle 认中英文别名", () => {
+  assert.equal(resolveStyle("原版"), "原版");
+  assert.equal(resolveStyle("neko"), "neko");
+  assert.equal(resolveStyle("NEKO"), "neko");
+  assert.equal(resolveStyle("default"), "原版");
+  assert.equal(resolveStyle("orig"), "原版");
+  assert.equal(resolveStyle("不存在"), null);
+  assert.deepEqual([...STYLES], ["原版", "neko"]);
+});
+
+test("编号映射：非负整数都是块 key，伪造聊天只有名字", () => {
   assert.equal(blockKeyOfNum(0), "0");
-  assert.equal(blockKeyOfNum(24), "24");
-  assert.equal(blockKeyOfNum(25), null);
+  assert.equal(blockKeyOfNum(34), "34", "块数由文件决定，不写死上限");
+  assert.equal(blockKeyOfNum(-1), null);
+  assert.equal(blockKeyOfNum(1.5), null);
   assert.equal(fakeChatKeyOfNum(25), "协议段");
-  assert.equal(fakeChatKeyOfNum(26), "承诺轮1");
-  assert.equal(fakeChatKeyOfNum(27), "承诺轮2");
   assert.equal(fakeChatKeyOfNum(28), "伪造思考");
-  assert.equal(fakeChatKeyOfNum(24), null);
+  assert.equal(fakeChatKeyOfNum(99), null);
 });

@@ -33,7 +33,10 @@ test("splitSections on the real SYSTEM.md", { skip: !hasSystem }, () => {
   const text = fs.readFileSync(SYSTEM_PATH, "utf8");
   const blocks = splitSections(text);
   const ids = blocks.map((b) => b.id);
-  assert.ok(ids.includes("C"), "SYSTEM.md must still carry §C");
+  assert.equal(ids.includes("C"), false, "优化版已删除重复的 §C 人格锚点");
+  assert.ok(text.startsWith("You are Neko."), "人格名固定为 Neko");
+  assert.ok(text.includes("Named Neko, by UAayzr."), "主人名固定为 UAayzr");
+  assert.equal(text.includes("UAayzr Code"), false);
   assert.ok(ids.includes("0b"));
   assert.ok(ids.includes("A"));
   assert.ok(ids.includes("head"), "leading prose is its own block");

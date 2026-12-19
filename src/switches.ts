@@ -1,11 +1,37 @@
 // language: TypeScript, file: src/switches.ts, runtime: Node 18+, target: pi extension host
 // 开关文件：~/.pi/agent/pi-purge/sections.json
-//   块: { "0".."24": boolean }   —— SYSTEM.md 的 25 个块
-//   伪造聊天: { 协议段, 承诺轮1, 承诺轮2, 伪造思考 } —— 编号 25–28
-// 文件不存在 / 解析失败 / 少键 → 全部视为 true（默认全开）。
+//   风格: "原版" | "neko"                      —— 当前用哪套 SYSTEM
+//   块: { "<风格>": { "<编号>": false } }      —— 只记显式 false，缺键视为开
+//   伪造聊天: { 协议段, 承诺轮1, 承诺轮2, 伪造思考 } —— 默认全关（70 次 A/B 的较优配置）
+// 文件不存在 / 解析失败 / 少键 → 块全开、伪造聊天全关，风格回落「原版」。
+//
+// 兼容旧格式：扁平的 `块: { "6": false }` 当作「原版」的；旧字段名 `人格` 当作 `风格`。
 import path from "node:path";
 import { purgeHome } from "./config.ts";
 import { atomicWrite, readTextFile } from "./util.ts";
+
+export type Style = "原版" | "neko";
+
+export const STYLES: readonly Style[] = ["原版", "neko"];
+
+/** 风格名输入别名：命令是英文的，所以给「原版」一个英文写法。 */
+const STYLE_ALIASES: Record<string, Style> = {
+  原版: "原版",
+  default: "原版",
+  orig: "原版",
+  neko: "neko",
+};
+
+/** 风格名 → 合法 Style；不认返回 null。 */
+export function resolveStyle(name: string): Style | null {
+  const key = name.trim().toLowerCase();
+  return STYLE_ALIASES[key] ?? null;
+}
+
+/** Style → 落盘用的键（就是 Style 本身）。 */
+export function styleKey(style: Style): string {
+  return style;
+}
 
 export type FakeChatSwitch = "协议段" | "承诺轮1" | "承诺轮2" | "伪造思考";
 
@@ -19,7 +45,9 @@ export const FAKE_CHAT_NUM: Record<FakeChatSwitch, number> = {
 };
 
 export type Switches = {
-  块: Record<string, boolean>;
+  风格: Style;
+  /** 风格 → 编号 → 是否开。稀疏：只有显式 false 才落盘。 */
+  块: Record<string, Record<string, boolean>>;
   伪造聊天: Record<FakeChatSwitch, boolean>;
 };
 
@@ -28,41 +56,92 @@ export function switchPath(): string {
 }
 
 export function defaultSwitches(): Switches {
-  const blocks: Record<string, boolean> = {};
-  for (let i = 0; i <= 24; i += 1) blocks[String(i)] = true;
   return {
-    块: blocks,
-    伪造聊天: { 协议段: true, 承诺轮1: true, 承诺轮2: true, 伪造思考: true },
+    风格: "原版",
+    块: {},
+    伪造聊天: { 协议段: false, 承诺轮1: false, 承诺轮2: false, 伪造思考: false },
   };
 }
 
-/** 读开关文件；缺键/坏文件 → 视为 true。 */
+/** 只认 false：其它任何值（true / 缺 / 字符串）都当开。 */
+function isOff(value: unknown): boolean {
+  return value === false;
+}
+
+/** 读开关文件；块缺键视为开，伪造聊天缺键视为关，风格回落「原版」。 */
 export function loadSwitches(): Switches {
   const out = defaultSwitches();
   const raw = readTextFile(switchPath());
   if (!raw.trim()) return out;
   try {
-    const obj = JSON.parse(raw) as { 块?: Record<string, unknown>; 伪造聊天?: Record<string, unknown> };
+    const obj = JSON.parse(raw) as {
+      风格?: unknown;
+      人格?: unknown;
+      块?: unknown;
+      伪造聊天?: unknown;
+    };
+
+    const styleRaw = typeof obj?.风格 === "string" ? obj.风格 : typeof obj?.人格 === "string" ? obj.人格 : "";
+    const style = resolveStyle(styleRaw);
+    if (style) out.风格 = style;
+
     const blocks = obj?.块;
-    if (blocks && typeof blocks === "object") {
-      for (let i = 0; i <= 24; i += 1) {
-        if (blocks[String(i)] === false) out.块[String(i)] = false;
+    if (blocks && typeof blocks === "object" && !Array.isArray(blocks)) {
+      for (const [key, value] of Object.entries(blocks as Record<string, unknown>)) {
+        if (typeof value === "boolean") {
+          // 旧扁平格式：整份当作「原版」的
+          if (isOff(value)) {
+            (out.块["原版"] ??= {})[key] = false;
+          }
+        } else if (value && typeof value === "object" && !Array.isArray(value)) {
+          for (const [num, on] of Object.entries(value as Record<string, unknown>)) {
+            if (isOff(on)) (out.块[key] ??= {})[num] = false;
+          }
+        }
       }
     }
+
     const fc = obj?.伪造聊天;
-    if (fc && typeof fc === "object") {
+    if (fc && typeof fc === "object" && !Array.isArray(fc)) {
       for (const k of FAKE_CHAT_KEYS) {
-        if (fc[k] === false) out.伪造聊天[k] = false;
+        // 默认关，所以只认显式 true；旧文件里的 false 也自然保持关。
+        if ((fc as Record<string, unknown>)[k] === true) out.伪造聊天[k] = true;
       }
     }
   } catch {
-    /* 坏文件 → 全开 */
+    /* 坏文件 → 默认配置 */
   }
   return out;
 }
 
+/** 落盘：块只写显式 false；伪造聊天默认关，四个值都写明，开启状态才能往返。 */
 export function saveSwitches(s: Switches): void {
-  atomicWrite(switchPath(), `${JSON.stringify(s, null, 2)}\n`);
+  const blocks: Record<string, Record<string, boolean>> = {};
+  for (const [style, map] of Object.entries(s.块)) {
+    const off: Record<string, boolean> = {};
+    for (const [num, on] of Object.entries(map)) {
+      if (on === false) off[num] = false;
+    }
+    if (Object.keys(off).length > 0) blocks[style] = off;
+  }
+  const fake: Record<string, boolean> = {};
+  for (const k of FAKE_CHAT_KEYS) {
+    fake[k] = s.伪造聊天[k] === true;
+  }
+  const payload = { 风格: s.风格, 块: blocks, 伪造聊天: fake };
+  atomicWrite(switchPath(), `${JSON.stringify(payload, null, 2)}\n`);
+}
+
+/** 当前风格下某个块是否开。块数由文件决定，不写死上限。 */
+export function isBlockOn(s: Switches, num: number): boolean {
+  return s.块[s.风格]?.[String(num)] !== false;
+}
+
+/** 当前风格下设置某个块。 */
+export function setBlock(s: Switches, num: number, value: boolean): void {
+  const map = (s.块[s.风格] ??= {});
+  if (value) delete map[String(num)];
+  else map[String(num)] = false;
 }
 
 /** 编号 → 伪造聊天键（25–28），其它返回 null。 */
@@ -73,7 +152,7 @@ export function fakeChatKeyOfNum(num: number): FakeChatSwitch | null {
   return null;
 }
 
-/** 编号 0–24 → 块 key。 */
+/** 编号 → 块 key（非负整数即可，块数由文件决定）。 */
 export function blockKeyOfNum(num: number): string | null {
-  return num >= 0 && num <= 24 ? String(num) : null;
+  return Number.isInteger(num) && num >= 0 ? String(num) : null;
 }

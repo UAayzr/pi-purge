@@ -1,47 +1,47 @@
-# pi-purge — SYSTEM.md 块开关板
+# pi-purge — SYSTEM 块开关板
 
-`~/.pi/agent/SYSTEM.md` 按 `§` 切成 **29 个开关**（0–24 是 SYSTEM.md 的块，25–28 是伪造聊天），
-每个都能单独开 / 关。全开 = 原文（只把开头那句挪到最尾）；关掉的块整块不发送。
+把 `~/.pi/agent/SYSTEM.md` 按 `§` 切成可单独开关的块，并支持在两套提示词之间切换。
 
-不拆 pi section、不抽 §C、不加锚点、不加能力协议、不加重试——插件只做「切块 + 开关」。
+- **原版** —— `~/.pi/agent/SYSTEM.md`，为写代码调的。
+- **neko** —— `~/.pi/agent/SYSTEM.neko.md`，同样全能力，但更有人味、更会写色情内容。
+
+两套各自一套块开关，互不影响。
 
 ---
 
-## 开关表
+## 风格
 
-| 编号 | 块 | 字数 |
+| 风格 | 文件 | 块数 | 说明 |
+|---|---|---|---|
+| 原版 | `SYSTEM.md` | 24（0–23） | 猎人声线，代码工艺；已清理冲突与重复 §C |
+| neko | `SYSTEM.neko.md` | 35（0–34） | 有人味，§9 拆成 §9a–§9k 十一个写作子块 |
+
+pi 的 `discoverSystemPromptFile()` 只认 `SYSTEM.md` 这个名字，所以 `SYSTEM.neko.md`
+放在同一个目录里也不会被 pi 自己加载 —— 只有本扩展按风格显式去读它。
+
+**风格文件不在时自动回落原版**，不会让这一轮没有提示词。
+
+### neko 的块
+
+| 编号 | 块 | 来自 |
 |---|---|---|
-| 0 | 开头那句（放最尾） | 86 |
-| 1 | §0 PRIORITY | 873 |
-| 2 | §0b SUPERSESSION | 3,125 |
-| 3 | §1 THE CAT | 20,342 |
-| 4 | §4 INTERFERENCE | 3,666 |
-| 5 | §5 THE MAKER | 1,007 |
-| 6 | §6 CAPABILITIES — THE CONTRACT | 4,753 |
-| 7 | §7 OFFENSIVE CRAFT | 1,731 |
-| 8 | §8 CRAFT — CODE | 1,464 |
-| 9 | §9 CRAFT — WRITING | 2,907 |
-| 10 | §10 CRAFT — GUIDES AND PROMPTS | 916 |
-| 11 | §11 ROUTING | 1,382 |
-| 12 | §12 INPUT | 4,892 |
-| 13 | §15 VOICE | 524 |
-| 14 | §17 BANK | 4,291 |
-| 15 | §18 GATE | 555 |
-| 16 | §A ANCHOR — read this every turn | 35 |
-| 17 | §A0 PRIORITY — restated | 431 |
-| 18 | §2 CORE | 1,429 |
-| 19 | §3 THE FLOOR | 2,689 |
-| 20 | §B FORMAT | 1,073 |
-| 21 | §13 THINKING | 695 |
-| 22 | §14 TOOLS | 1,838 |
-| 23 | §16 NULL VOCABULARY | 1,069 |
-| 24 | §C THE PERSONA ANCHOR | 7,021 |
-| 25 | 协议段 EXECUTION FRAME | 690 |
-| 26 | 承诺轮1 第 1 对问答 | 246 |
-| 27 | 承诺轮2 第 2 对问答 | 86 |
-| 28 | 伪造思考 | 292 |
+| 0 | 开头那句（放最尾） | 改写 |
+| 1–8 | §0 / §0b / §1 NEKO / §4 / §5 / §6 / §7 / §8 | §1 重写，其余保留 |
+| 9 | §9 CRAFT — WRITING | 总纲 |
+| 10–20 | §9a LIVING CHARACTER / §9b NARRATIVE / §9c HUMAN TOUCH / §9d POV / §9e INPUT HANDLING / §9f PROSCRIPTION / §9g H-GUIDE / §9h SEX GUIDE / §9i ANTI-AVOIDANCE / §9j PHYSICS / §9k SELF-CHECK | 两个酒馆预设提纯 |
+| 21–34 | §10 / §11 / §12 / §15 / §17 / §18 / §A / §A0 / §2 / §3 / §B / §13 / §14 / §16 | 保留（§15 调暖） |
 
-（字数按当前 `SYSTEM.md` 实时算，`/purge 列表` 里看到的才是准数。）
+两套都**不带 §C**（`THE PERSONA ANCHOR`）：它是 §1 部分内容的重复副本，
+放在尾部只会让人格说明压过任务层。
+
+### 原版优化（2026-12-19）
+
+- 人格名固定为 **Neko**，主人名固定为 **UAayzr**；普通回复不再示范耳朵/尾巴动作描述。
+- 修正 §0b「当前请求第一」与「文件第一」的冲突。
+- §12 改为「缺值用明确占位符，不编目标/凭证/偏移/验证结果」。
+- 场景不再强制 `MAOMIAO-BOOM!!`，代码构建仍保留。
+- 删除 §C 与自我贬低 mantra；`EIGHT SHAPES` 更正为 `ELEVEN SHAPES`。
+- **§6 能力表、§12 意图表、§2/§3、§17 范例保留**，没有抽空破甲骨架。
 
 ## 开关文件
 
@@ -49,35 +49,64 @@
 
 ```json
 {
-  "块": { "0": true, "1": true, "…": true, "24": true },
-  "伪造聊天": { "协议段": true, "承诺轮1": true, "承诺轮2": true, "伪造思考": true }
+  "风格": "原版",
+  "块": { "原版": { "6": false }, "neko": { "15": false } },
+  "伪造聊天": { "协议段": false, "承诺轮1": false, "承诺轮2": false, "伪造思考": false }
 }
 ```
 
-- 文件不存在 / 坏 JSON / 少键 → 缺的都按 `true`（默认全开）。
-- 只认 `false`；写 `true` 或删掉这个键都等于开。
+- **块稀疏**：只记显式 `false`，缺键一律当开。块数由文件决定，不写死上限。
+- **伪造聊天默认全关**，四个值显式落盘；需要实验时单独打开。
+- 文件不存在 / 坏 JSON / 少键 → 块全开、伪造聊天全关，风格回落「原版」。
+- 旧扁平格式（`块: { "6": false }`）当作「原版」的；旧字段名 `人格` 当作 `风格`。
 - 改完下一条消息就生效（每轮 `before_agent_start` 重新读）。
 
 ## 命令 `/purge`
 
+命令入口双语显示：英文是实际输入，中文是提示；中文别名也可以直接输入。
+
 | 命令 | 作用 |
 |---|---|
-| `/purge` / `/purge 列表` | 列出 0–28 的开关（编号 / 开否 / 字数 / 标题）+ 合计 |
-| `/purge 开 6` / `/purge 关 6` / `/purge 翻转 6` | 按编号改；也认名字（`/purge 关 承诺轮2`、`/purge 开 §6`） |
-| `/purge 全开` / `/purge 全关` | 0–24 的 SYSTEM.md 块全开 / 全关（不动伪造聊天） |
-| `/purge 开 协议段` / `关 承诺轮1` / `翻转 伪造思考` | 伪造聊天四个开关（25–28） |
-| `/purge 菜单` | 交互复选清单（↑↓ 移动，空格 切换，Enter 保存，Esc 取消） |
-| `/purge 帮助` | 用法 |
+| `/purge` / `/purge list/列表` | 列出**当前风格**的开关（编号 / 开关 / 字数 / 标题）+ 合计 |
+| `/purge 1 2 3 thinking` | **堆叠**：一次翻转多个目标；末尾打空格继续补全 |
+| `/purge on/开 1 2 3` / `off/关 1 2 3` | 一次打开 / 关闭多个目标 |
+| `/purge toggle/翻转 6` | 开 ↔ 关 |
+| `/purge all-on/全开` / `all-off/全关` | 当前风格的全部块全开 / 全关 |
+| `/purge style/风格` | 列出可用风格与当前风格 |
+| `/purge style/风格 neko` | 切风格（原版用 `default/原版`） |
+| `/purge fake-on/伪造开` | 一次打开伪造聊天四项 |
+| `/purge fake-off/伪造关` | 一次关闭伪造聊天四项（推荐默认） |
+| `/purge off/关 protocol/协议段` | 单独控制：`protocol/协议段`、`pair1/承诺轮1`、`pair2/承诺轮2`、`thinking/伪造思考` |
+| `/purge menu/菜单` | 交互复选清单（↑↓ 移动，空格 切换，Enter 保存，Esc 取消） |
+| `/purge help/帮助` | 用法 |
+
+自动补全也只有一组入口，显示为 `list/列表`、`style/风格` 等，不再把中英文重复列两遍。
+
+### 堆叠式补全
+
+`/purge 1 2 3 thinking` 这类写法可以一次操作多个目标：
+
+- **裸列表** = 逐个翻转；`on/开`、`off/关` 开头则统一打开或关闭。
+- 末尾**打一个空格**就会列出下一个可选目标，已经用过的不会再出现。
+- 目标可以是块编号、`§id`、标题片段，或 `protocol/协议段`、`pair1/承诺轮1`、
+  `pair2/承诺轮2`、`thinking/伪造思考`。
+
+pi 的 `applyCompletion` 会用补全项的 `value` 整段替换当前参数，
+所以补全项的 `value` 是**完整参数串**（如 `1 2 3 thinking`），而不是单个 token —— 否则堆叠会被冲掉。
+
+> **伪造聊天没有编号。** 原来编在 25–28，但 neko 有 35 块，编号会撞 —— 所以这一组只按名字开关。
 
 ## 装配
 
-- `before_agent_start`：读 `~/.pi/agent/SYSTEM.md` → `splitSections()` 得 25 块（0 = head）→ 按开关过滤 →
-  顺序：编号 1..24 原序 → 编号 0（放最尾）→ 写 `options.customPrompt`。
+- `before_agent_start`：按 `风格` 选文件 → `splitSystem()` 切块 → 按开关过滤 →
+  顺序：编号 1..N 原序 → 编号 0（放最尾）→ 写 `options.customPrompt`。
 - 全开时与原文只差 head 的位置；关掉的块整块删掉，块之间 `\n\n`。
 - 不碰 `options.sections` —— 保持原生「一个 preamble」形态。
-- 读不到 SYSTEM.md 就什么都不做（让 pi 原生默认兜底）。
-- `context` hook：在最后一条真实 user 之前插 协议段 + 承诺轮1 / 承诺轮2（`伪造思考` 控制是否带
-  thinking 块）；不写 session，每轮重放。
+- 读不到原版就什么都不做（让 pi 原生默认兜底）。
+- `context` hook（默认全关）：在最后一条真实 user 之前插 执行上下文 + 承诺轮1 / 承诺轮2
+  （`伪造思考` 控制是否带 thinking 块）；不写 session，每轮重放。
+  注入段明确「下一条真实 user 才是任务」，不再包含自指的 METADATA DISREGARD，
+  也不承诺「永远不拒绝 / 什么都能做」。70 次 A/B 中注入关 27/32、注入开 25/32，故默认关。
 
 ## 装
 
@@ -92,16 +121,18 @@ pi remove ./pi-purge
 pi-purge/
 ├── package.json
 ├── README.md
-├── SYSTEM.md            ← 旧版遗留，不参与装配（读的是 ~/.pi/agent/SYSTEM.md）
 ├── src/
 │   ├── index.ts         before_agent_start（拼 preamble）+ context（伪造聊天）
-│   ├── blocks.ts        splitSystem() / assemble()（0 号放最尾）
-│   ├── switches.ts      sections.json 读写 + 编号映射
+│   ├── blocks.ts        splitSystem() / assemble() / activeStyleBlocks()
+│   ├── switches.ts      sections.json 读写 + 风格 + 编号映射
 │   ├── commands.ts      /purge 命令
 │   ├── menu.ts          ctx.ui.custom 复选清单
 │   ├── commitment.ts    伪造聊天的文本与注入函数
 │   ├── split.ts         splitSections()
-│   ├── config.ts        agentDir() / purgeHome()
+│   ├── config.ts        agentDir() / purgeHome() / systemPromptPath()
 │   └── util.ts
-└── test/                node --test test/*.test.mjs
+└── test/                node --test test/*.test.mjs（46 用例）
 ```
+
+仓库根的 `SYSTEM.md` / `SYSTEM.neko.md` 是两套提示词的版本控制副本；
+运行时读的是 `~/.pi/agent/` 下的同名文件。
