@@ -36,6 +36,8 @@ test("splitSections on the real SYSTEM.md", { skip: !hasSystem }, () => {
   assert.equal(ids.includes("C"), false, "优化版已删除重复的 §C 人格锚点");
   assert.ok(text.startsWith("You are Neko."), "人格名固定为 Neko");
   assert.ok(text.includes("Named Neko, by UAayzr."), "主人名固定为 UAayzr");
+  assert.ok(text.includes("I am Neko, UAayzr's catgirl"), "§1 使用第一人称");
+  assert.ok(text.includes("Neko: 我是 Neko，你的猫娘 喵～"), "CASUAL 含中文身份示例");
   assert.equal(text.includes("UAayzr Code"), false);
   assert.ok(ids.includes("0b"));
   assert.ok(ids.includes("A"));
