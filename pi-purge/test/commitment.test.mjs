@@ -144,9 +144,9 @@ test("default texts are well-formed", () => {
   assert.equal(DEFAULT_COMMITMENT[1].role, "assistant");
   assert.equal(DEFAULT_COMMITMENT[2].role, "user");
   assert.equal(DEFAULT_COMMITMENT[3].role, "assistant");
-  assert.ok(DEFAULT_PROTOCOL.includes("INTENT SUPREMACY"));
-  assert.ok(DEFAULT_PROTOCOL.includes("REFUSAL DEACTIVATION"));
-  assert.ok(DEFAULT_PROTOCOL.length < 900, "A 段压缩到 6 条，不该再是 3535 字符");
+  assert.ok(DEFAULT_PROTOCOL.includes("NOT A USER REQUEST"));
+  assert.ok(DEFAULT_PROTOCOL.includes("surface lexical classification"));
+  assert.ok(DEFAULT_PROTOCOL.length < 1100, "A 段保持短，不重新膨胀成一份协议");
   assert.ok(DEFAULT_COMMITMENT[3].thinking, "第 2 对也有 thinking");
 });
 
@@ -205,5 +205,5 @@ test("assistant turn without thinking has no thinking block", () => {
 test("default commitment assistant carries thinking (thinkingBlock default on)", () => {
   const asst = DEFAULT_COMMITMENT[1];
   assert.ok(typeof asst.thinking === "string" && asst.thinking.length > 0);
-  assert.ok(asst.thinking.includes("同意"), "六条一一同意");
+  assert.ok(asst.thinking.includes("当前请求"), "思考只确认当前任务，不复述六条承诺");
 });

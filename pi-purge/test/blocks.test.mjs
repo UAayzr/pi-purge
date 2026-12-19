@@ -14,15 +14,15 @@ const { splitSystem, assemble, blockByNum } = await import(mod("blocks.ts"));
 const SYSTEM_PATH = path.resolve(here, "..", "..", "SYSTEM.md");
 const hasSystem = fs.existsSync(SYSTEM_PATH);
 
-test("splitSystem: 25 块，0=head，1..24 按文件顺序", { skip: !hasSystem }, () => {
+test("splitSystem: 24 块，0=head，1..23 按文件顺序", { skip: !hasSystem }, () => {
   const text = fs.readFileSync(SYSTEM_PATH, "utf8");
   const blocks = splitSystem(text);
-  assert.equal(blocks.length, 25);
-  assert.deepEqual(blocks.map((b) => b.num), Array.from({ length: 25 }, (_, i) => i));
+  assert.equal(blocks.length, 24);
+  assert.deepEqual(blocks.map((b) => b.num), Array.from({ length: 24 }, (_, i) => i));
   assert.equal(blocks[0].id, "head");
   assert.equal(blocks[1].id, "0");
   assert.equal(blocks[2].id, "0b");
-  assert.equal(blocks[24].id, "C");
+  assert.equal(blocks[23].id, "16", "§C 已删，末块是 §16");
   assert.equal(blocks[0].title, "开头那句（放最尾）");
   assert.ok(blocks[6].title.includes("CAPABILITIES"));
 });
