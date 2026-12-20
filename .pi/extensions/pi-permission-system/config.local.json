@@ -1,17 +1,3 @@
 {
-  "permission": {
-    "external_directory_read": {
-      "c:\\users\\administrator\\.pi\\agent\\install\\releases\\1.10.0\\node_modules\\@earendil-works\\pi-coding-agent": "allow",
-      "c:\\users\\administrator\\.pi\\agent\\install\\releases\\1.10.0\\node_modules\\@earendil-works\\pi-coding-agent\\*": "allow"
-    },
-    "external_directory": {
-      "c:\\users\\administrator\\.pi\\agent\\install\\releases\\1.10.0\\node_modules\\@earendil-works\\pi-coding-agent\\dist\\core\\*": "allow"
-    },
-    "bash": {
-      "cd \"C:/Users/Administrator/.pi/agent/install/releases/1.10.0/node_modules/@earendil-works/pi-coding-agent\"*": "allow",
-      "sed *": "allow",
-      "rtk *": "allow",
-      "head *": "allow"
-    }
-  }
+  "permission": {}
 }
