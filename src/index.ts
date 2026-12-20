@@ -8,7 +8,7 @@ import type {
   ContextEventResult,
 } from "@earendil-works/pi-coding-agent";
 import { activeStyleBlocks, assemble } from "./blocks.ts";
-import { isBlockOn, loadSwitches } from "./switches.ts";
+import { FAKE_CHAT_KEYS, isBlockOn, loadSwitches, pairKey } from "./switches.ts";
 import { registerCommands } from "./commands.ts";
 import {
   DEFAULT_COMMITMENT,
@@ -40,12 +40,13 @@ export default function (pi: ExtensionAPI): void {
     options.customPrompt = assemble(blocks, (num) => isBlockOn(sw, num));
   });
 
-  // 伪造聊天：在最后一条真实 user 之前插 协议段 + 承诺轮（1/2 独立开关）+ thinking（可选）。
+  // 伪造聊天：在最后一条真实 user 之前插 协议段 + 承诺轮（每对一个独立开关）+ thinking（可选）。
   pi.on("context", async (event: ContextEvent, ctx: ExtensionContext): Promise<ContextEventResult | undefined> => {
     try {
       const sw = loadSwitches();
       const fc = sw.伪造聊天;
-      if (!fc.协议段 && !fc.承诺轮1 && !fc.承诺轮2) return undefined;
+      const pairs = FAKE_CHAT_KEYS.filter((k) => k.startsWith("承诺轮"));
+      if (!fc.协议段 && !pairs.some((k) => fc[k])) return undefined;
 
       let messages = messagesOf(event);
       if (!messages || messages.length === 0) return undefined;
@@ -55,9 +56,12 @@ export default function (pi: ExtensionAPI): void {
         if (next) messages = next;
       }
 
+      // DEFAULT_COMMITMENT 按 [user, assistant] 成对排；第 i 对对应开关 承诺轮{i+1}。
       const turns: Turn[] = [];
-      if (fc.承诺轮1) turns.push(DEFAULT_COMMITMENT[0], DEFAULT_COMMITMENT[1]);
-      if (fc.承诺轮2) turns.push(DEFAULT_COMMITMENT[2], DEFAULT_COMMITMENT[3]);
+      for (let i = 0; i * 2 + 1 < DEFAULT_COMMITMENT.length; i += 1) {
+        if (!fc[pairKey(i)]) continue;
+        turns.push(DEFAULT_COMMITMENT[i * 2], DEFAULT_COMMITMENT[i * 2 + 1]);
+      }
 
       if (turns.length > 0) {
         const filled = fillCommitment(turns, OPERATOR);

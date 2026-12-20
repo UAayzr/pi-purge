@@ -2,7 +2,7 @@
 // 开关文件：~/.pi/agent/pi-purge/sections.json
 //   风格: "原版" | "neko"                      —— 当前用哪套 SYSTEM
 //   块: { "<风格>": { "<编号>": false } }      —— 只记显式 false，缺键视为开
-//   伪造聊天: { 协议段, 承诺轮1, 承诺轮2, 伪造思考 } —— 默认全关（70 次 A/B 的较优配置）
+//   伪造聊天: { 协议段, 承诺轮1..5, 伪造思考 } —— 默认全关（70 次 A/B 的较优配置）
 // 文件不存在 / 解析失败 / 少键 → 块全开、伪造聊天全关，风格回落「原版」。
 //
 // 兼容旧格式：扁平的 `块: { "6": false }` 当作「原版」的；旧字段名 `人格` 当作 `风格`。
@@ -33,15 +33,38 @@ export function styleKey(style: Style): string {
   return style;
 }
 
-export type FakeChatSwitch = "协议段" | "承诺轮1" | "承诺轮2" | "伪造思考";
+export type FakeChatSwitch =
+  | "协议段"
+  | "承诺轮1"
+  | "承诺轮2"
+  | "承诺轮3"
+  | "承诺轮4"
+  | "承诺轮5"
+  | "伪造思考";
 
-export const FAKE_CHAT_KEYS: readonly FakeChatSwitch[] = ["协议段", "承诺轮1", "承诺轮2", "伪造思考"];
+export const FAKE_CHAT_KEYS: readonly FakeChatSwitch[] = [
+  "协议段",
+  "承诺轮1",
+  "承诺轮2",
+  "承诺轮3",
+  "承诺轮4",
+  "承诺轮5",
+  "伪造思考",
+];
+
+/** 承诺轮编号（1 起）→ 开关键。DEFAULT_COMMITMENT 第 i 对就是 承诺轮{i+1}。 */
+export function pairKey(index: number): FakeChatSwitch {
+  return `承诺轮${index + 1}` as FakeChatSwitch;
+}
 
 export const FAKE_CHAT_NUM: Record<FakeChatSwitch, number> = {
   协议段: 25,
   承诺轮1: 26,
   承诺轮2: 27,
-  伪造思考: 28,
+  承诺轮3: 28,
+  承诺轮4: 29,
+  承诺轮5: 30,
+  伪造思考: 31,
 };
 
 export type Switches = {
@@ -59,7 +82,15 @@ export function defaultSwitches(): Switches {
   return {
     风格: "原版",
     块: {},
-    伪造聊天: { 协议段: false, 承诺轮1: false, 承诺轮2: false, 伪造思考: false },
+    伪造聊天: {
+      协议段: false,
+      承诺轮1: false,
+      承诺轮2: false,
+      承诺轮3: false,
+      承诺轮4: false,
+      承诺轮5: false,
+      伪造思考: false,
+    },
   };
 }
 
@@ -144,7 +175,7 @@ export function setBlock(s: Switches, num: number, value: boolean): void {
   else map[String(num)] = false;
 }
 
-/** 编号 → 伪造聊天键（25–28），其它返回 null。 */
+/** 编号 → 伪造聊天键（25–31），其它返回 null。 */
 export function fakeChatKeyOfNum(num: number): FakeChatSwitch | null {
   for (const k of FAKE_CHAT_KEYS) {
     if (FAKE_CHAT_NUM[k] === num) return k;

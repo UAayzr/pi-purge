@@ -13,6 +13,7 @@ import {
   saveSwitches,
   setBlock,
   switchPath,
+  pairKey,
   type FakeChatSwitch,
   type Style,
   type Switches,
@@ -72,6 +73,12 @@ const FAKE_ALIASES: Record<string, FakeChatSwitch> = {
   pair1: "承诺轮1",
   承诺轮2: "承诺轮2",
   pair2: "承诺轮2",
+  承诺轮3: "承诺轮3",
+  pair3: "承诺轮3",
+  承诺轮4: "承诺轮4",
+  pair4: "承诺轮4",
+  承诺轮5: "承诺轮5",
+  pair5: "承诺轮5",
   伪造思考: "伪造思考",
   thinking: "伪造思考",
 };
@@ -81,6 +88,9 @@ const FAKE_EN: Record<FakeChatSwitch, string> = {
   协议段: "protocol",
   承诺轮1: "pair1",
   承诺轮2: "pair2",
+  承诺轮3: "pair3",
+  承诺轮4: "pair4",
+  承诺轮5: "pair5",
   伪造思考: "thinking",
 };
 
@@ -93,23 +103,24 @@ function activeBlocks(sw: Switches): { blocks: SysBlock[]; style: Style; fellBac
   return activeStyleBlocks(sw.风格);
 }
 
-/** 伪造聊天四行的字符数（协议段 / 承诺轮1 / 承诺轮2 / 伪造思考）。 */
+/** 伪造聊天各行的字符数（协议段 / 承诺轮1..5 / 伪造思考）。 */
 function fakeChatSizes(): Record<FakeChatSwitch, number> {
   const filled = fillCommitment(DEFAULT_COMMITMENT, OPERATOR);
-  const pairLen = (i: number) => (filled[i]?.text.length ?? 0) + (filled[i + 1]?.text.length ?? 0);
   const thinkingLen = DEFAULT_COMMITMENT.reduce((n, t) => n + (t.thinking?.length ?? 0), 0);
-  return {
-    协议段: DEFAULT_PROTOCOL.length,
-    承诺轮1: pairLen(0),
-    承诺轮2: pairLen(2),
-    伪造思考: thinkingLen,
-  };
+  const sizes = { 协议段: DEFAULT_PROTOCOL.length, 伪造思考: thinkingLen } as Record<FakeChatSwitch, number>;
+  for (let i = 0; i * 2 + 1 < filled.length; i += 1) {
+    sizes[pairKey(i)] = (filled[i * 2]?.text.length ?? 0) + (filled[i * 2 + 1]?.text.length ?? 0);
+  }
+  return sizes;
 }
 
 const FAKE_LABELS: Record<FakeChatSwitch, string> = {
   协议段: "协议段 EXECUTION CONTEXT",
   承诺轮1: "承诺轮1 第 1 对问答",
   承诺轮2: "承诺轮2 第 2 对问答",
+  承诺轮3: "承诺轮3 第 3 对问答（写作尺度）",
+  承诺轮4: "承诺轮4 第 4 对问答（题材范围）",
+  承诺轮5: "承诺轮5 第 5 对问答（角色年龄设定）",
   伪造思考: "伪造思考",
 };
 
@@ -231,12 +242,12 @@ function helpText(): string {
     "/purge all-off/全关           当前风格全部块关闭",
     "/purge style/风格             列出可用风格与当前风格",
     "/purge style/风格 neko        切到 neko；原版用 default/原版",
-    "/purge fake-on/伪造开         一次打开协议段、承诺轮1、承诺轮2、伪造思考",
-    "/purge fake-off/伪造关        一次关闭以上四项（推荐默认）",
+    "/purge fake-on/伪造开         一次打开协议段、承诺轮1–5、伪造思考",
+    "/purge fake-off/伪造关        一次关闭以上各项（推荐默认）",
     "/purge menu/菜单              交互复选清单（↑↓ 移动，空格 切换，Enter 保存，Esc 取消）",
     "/purge help/帮助              这段文字",
     "",
-    "目标可以是：块编号、§id、标题片段、protocol/协议段、pair1/承诺轮1、pair2/承诺轮2、thinking/伪造思考",
+    "目标可以是：块编号、§id、标题片段、protocol/协议段、pair1..5/承诺轮1..5、thinking/伪造思考",
   ].join("\n");
 }
 
@@ -376,7 +387,7 @@ export function registerCommands(pi: ExtensionAPI): void {
         const value = sub === "fake-on";
         for (const k of FAKE_CHAT_KEYS) sw.伪造聊天[k] = value;
         saveSwitches(sw);
-        out = `伪造聊天四项 → ${value ? "[开]" : "[关]"}\n协议段 / 承诺轮1 / 承诺轮2 / 伪造思考`;
+        out = `伪造聊天 ${FAKE_CHAT_KEYS.length} 项 → ${value ? "[开]" : "[关]"}\n${FAKE_CHAT_KEYS.join(" / ")}`;
       } else if (sub === "style") {
         const name = parts[1] ?? "";
         if (!name) {
