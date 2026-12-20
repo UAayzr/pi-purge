@@ -9,11 +9,11 @@ import {
   STYLES,
   isBlockOn,
   loadSwitches,
+  pairKey,
   resolveStyle,
   saveSwitches,
   setBlock,
   switchPath,
-  pairKey,
   type FakeChatSwitch,
   type Style,
   type Switches,
@@ -65,53 +65,30 @@ const SUBCOMMANDS: Record<string, Sub> = {
   帮助: "help",
 };
 
-/** 伪造聊天开关的输入别名。编号会跟块撞（neko 有 35 块），所以这一组只按名字认。 */
-const FAKE_ALIASES: Record<string, FakeChatSwitch> = {
-  协议段: "协议段",
-  protocol: "协议段",
-  承诺轮1: "承诺轮1",
-  pair1: "承诺轮1",
-  承诺轮2: "承诺轮2",
-  pair2: "承诺轮2",
-  承诺轮3: "承诺轮3",
-  pair3: "承诺轮3",
-  承诺轮4: "承诺轮4",
-  pair4: "承诺轮4",
-  承诺轮5: "承诺轮5",
-  pair5: "承诺轮5",
-  伪造思考: "伪造思考",
-  thinking: "伪造思考",
-};
-
-/** 伪造聊天开关的规范英文名（落盘与补全 value 都用它）。 */
-const FAKE_EN: Record<FakeChatSwitch, string> = {
+/**
+ * 伪造聊天开关：显示用中文键、输入用英文名。
+ * 只有协议段和伪造思考是固定的两项，承诺轮按 DEFAULT_COMMITMENT 的对数生成，
+ * 所以下面用循环补齐，新增一对问答时这里不用改。
+ */
+const FIXED_FAKE_EN: Record<string, string> = {
   协议段: "protocol",
-  承诺轮1: "pair1",
-  承诺轮2: "pair2",
-  承诺轮3: "pair3",
-  承诺轮4: "pair4",
-  承诺轮5: "pair5",
   伪造思考: "thinking",
 };
 
-type Target =
-  | { kind: "block"; num: number }
-  | { kind: "fake"; key: FakeChatSwitch };
-
-/** 当前风格的实际块；风格文件不在就回落原版（跟 index.ts 的装配逻辑一致）。 */
-function activeBlocks(sw: Switches): { blocks: SysBlock[]; style: Style; fellBack: boolean } {
-  return activeStyleBlocks(sw.风格);
+function englishNameOf(key: FakeChatSwitch): string {
+  if (FIXED_FAKE_EN[key]) return FIXED_FAKE_EN[key];
+  return `pair${key.slice("承诺轮".length)}`;
 }
 
-/** 伪造聊天各行的字符数（协议段 / 承诺轮1..5 / 伪造思考）。 */
-function fakeChatSizes(): Record<FakeChatSwitch, number> {
-  const filled = fillCommitment(DEFAULT_COMMITMENT, OPERATOR);
-  const thinkingLen = DEFAULT_COMMITMENT.reduce((n, t) => n + (t.thinking?.length ?? 0), 0);
-  const sizes = { 协议段: DEFAULT_PROTOCOL.length, 伪造思考: thinkingLen } as Record<FakeChatSwitch, number>;
-  for (let i = 0; i * 2 + 1 < filled.length; i += 1) {
-    sizes[pairKey(i)] = (filled[i * 2]?.text.length ?? 0) + (filled[i * 2 + 1]?.text.length ?? 0);
-  }
-  return sizes;
+/** 输入别名 → 开关键。中文键与英文名都认。 */
+const FAKE_ALIASES: Record<string, FakeChatSwitch> = {};
+/** 开关键 → 规范英文名（落盘与补全 value 都用它）。 */
+const FAKE_EN: Record<string, string> = {};
+for (const key of FAKE_CHAT_KEYS) {
+  const english = englishNameOf(key);
+  FAKE_ALIASES[key] = key;
+  FAKE_ALIASES[english] = key;
+  FAKE_EN[key] = english;
 }
 
 const FAKE_LABELS: Record<FakeChatSwitch, string> = {
@@ -124,6 +101,30 @@ const FAKE_LABELS: Record<FakeChatSwitch, string> = {
   伪造思考: "伪造思考",
 };
 
+type Target =
+  | { kind: "block"; num: number }
+  | { kind: "fake"; key: FakeChatSwitch };
+
+/** 当前风格的实际块；风格文件不在就回落原版（跟 index.ts 的装配逻辑一致）。 */
+function activeBlocks(sw: Switches): { blocks: SysBlock[]; style: Style; fellBack: boolean } {
+  return activeStyleBlocks(sw.风格);
+}
+
+/** 伪造聊天各行的字符数（协议段 / 承诺轮 / 伪造思考）。 */
+function fakeChatSizes(): Record<FakeChatSwitch, number> {
+  const filled = fillCommitment(DEFAULT_COMMITMENT, OPERATOR);
+  const sizes = {
+    协议段: DEFAULT_PROTOCOL.length,
+    伪造思考: DEFAULT_COMMITMENT.reduce((sum, turn) => sum + (turn.thinking?.length ?? 0), 0),
+  } as Record<FakeChatSwitch, number>;
+
+  // DEFAULT_COMMITMENT 按 [user, assistant] 成对排，第 i 对对应 承诺轮{i+1}。
+  for (let i = 0; i * 2 + 1 < filled.length; i += 1) {
+    sizes[pairKey(i)] = filled[i * 2].text.length + filled[i * 2 + 1].text.length;
+  }
+  return sizes;
+}
+
 function listText(sw: Switches): string {
   const { blocks, style, fellBack } = activeBlocks(sw);
   const sizes = fakeChatSizes();
@@ -133,19 +134,20 @@ function listText(sw: Switches): string {
   let onCount = 0;
   let total = 0;
 
-  for (const b of blocks) {
-    const on = isBlockOn(sw, b.num);
+  for (const block of blocks) {
+    const on = isBlockOn(sw, block.num);
     total += 1;
     if (on) onCount += 1;
-    lines.push(`${String(b.num).padStart(2, " ")}  ${on ? "[开]" : "[关]"}  ${String(b.chars).padStart(5)}  ${b.title}`);
+    const num = String(block.num).padStart(2, " ");
+    lines.push(`${num}  ${on ? "[开]" : "[关]"}  ${String(block.chars).padStart(5)}  ${block.title}`);
   }
 
   lines.push("    ── 伪造聊天（/purge off/关 protocol/协议段）──");
-  for (const k of FAKE_CHAT_KEYS) {
-    const on = sw.伪造聊天[k] !== false;
+  for (const key of FAKE_CHAT_KEYS) {
+    const on = sw.伪造聊天[key] !== false;
     total += 1;
     if (on) onCount += 1;
-    lines.push(`    ${on ? "[开]" : "[关]"}  ${String(sizes[k]).padStart(5)}  ${FAKE_LABELS[k]}`);
+    lines.push(`    ${on ? "[开]" : "[关]"}  ${String(sizes[key]).padStart(5)}  ${FAKE_LABELS[key]}`);
   }
 
   lines.push("");
@@ -155,11 +157,11 @@ function listText(sw: Switches): string {
 
 function styleText(sw: Switches): string {
   const lines: string[] = ["可用风格："];
-  for (const s of STYLES) {
-    const blocks = loadStyleBlocks(s);
-    const mark = s === sw.风格 ? "→" : " ";
+  for (const style of STYLES) {
+    const blocks = loadStyleBlocks(style);
+    const mark = style === sw.风格 ? "→" : " ";
     const note = blocks.length > 0 ? `${blocks.length} 块` : "文件不在";
-    lines.push(`  ${mark} ${s}  (${note})`);
+    lines.push(`  ${mark} ${style}  (${note})`);
   }
   lines.push("");
   lines.push("切换：/purge style/风格 neko   或   /purge style/风格 default/原版");
@@ -168,24 +170,27 @@ function styleText(sw: Switches): string {
 
 /** 解析一个目标 token：数字（块编号）、伪造聊天名、§块名、标题片段。 */
 function resolveTarget(token: string, blocks: SysBlock[]): Target | null {
-  const t = token.trim();
-  if (!t) return null;
+  const text = token.trim();
+  if (!text) return null;
 
-  if (/^\d+$/.test(t)) {
-    const num = Number(t);
-    if (blocks.some((b) => b.num === num)) return { kind: "block", num };
-    return null;
+  // 纯数字只可能是块编号。伪造聊天没有编号（会跟块撞），所以只按名字认。
+  if (/^\d+$/.test(text)) {
+    const num = Number(text);
+    const found = blocks.some((block) => block.num === num);
+    return found ? { kind: "block", num } : null;
   }
 
-  const fake = FAKE_ALIASES[t] ?? FAKE_ALIASES[t.toLowerCase()];
-  if (fake) return { kind: "fake", key: fake };
+  const fakeKey = FAKE_ALIASES[text] ?? FAKE_ALIASES[text.toLowerCase()];
+  if (fakeKey) return { kind: "fake", key: fakeKey };
 
-  const bare = t.startsWith("§") ? t.slice(1) : t;
-  const byId = blocks.find((b) => b.id.toLowerCase() === bare.toLowerCase());
+  // §6 或 6 这种写法：按块 id 精确匹配。
+  const bareId = text.startsWith("§") ? text.slice(1) : text;
+  const byId = blocks.find((block) => block.id.toLowerCase() === bareId.toLowerCase());
   if (byId) return { kind: "block", num: byId.num };
 
-  const hits = blocks.filter((b) => b.title.toLowerCase().includes(t.toLowerCase()));
-  if (hits.length === 1) return { kind: "block", num: hits[0].num };
+  // 标题片段：只有唯一命中才算数，命中多个就当不认识。
+  const byTitle = blocks.filter((block) => block.title.toLowerCase().includes(text.toLowerCase()));
+  if (byTitle.length === 1) return { kind: "block", num: byTitle[0].num };
 
   return null;
 }
@@ -196,37 +201,38 @@ function getOn(sw: Switches, target: Target): boolean {
 }
 
 function setOn(sw: Switches, target: Target, value: boolean): void {
-  if (target.kind === "block") setBlock(sw, target.num, value);
-  else sw.伪造聊天[target.key] = value;
+  if (target.kind === "block") {
+    setBlock(sw, target.num, value);
+  } else {
+    sw.伪造聊天[target.key] = value;
+  }
 }
 
 function nameOf(target: Target, blocks: SysBlock[]): string {
-  if (target.kind === "block") {
-    const b = blocks.find((x) => x.num === target.num);
-    return b ? `${b.num} ${b.title}` : String(target.num);
-  }
-  return FAKE_LABELS[target.key];
+  if (target.kind === "fake") return FAKE_LABELS[target.key];
+  const block = blocks.find((candidate) => candidate.num === target.num);
+  return block ? `${block.num} ${block.title}` : String(target.num);
 }
 
 function buildMenuRows(sw: Switches): MenuRow[] {
   const { blocks } = activeBlocks(sw);
   const sizes = fakeChatSizes();
   const rows: MenuRow[] = [];
-  for (const b of blocks) {
-    rows.push({ num: b.num, label: b.title, chars: b.chars, on: isBlockOn(sw, b.num) });
+  for (const block of blocks) {
+    rows.push({ num: block.num, key: null, label: block.title, chars: block.chars, on: isBlockOn(sw, block.num) });
   }
-  for (const k of FAKE_CHAT_KEYS) {
-    rows.push({ num: -1, label: FAKE_LABELS[k], chars: sizes[k], on: sw.伪造聊天[k] !== false });
+  for (const key of FAKE_CHAT_KEYS) {
+    rows.push({ num: -1, key, label: FAKE_LABELS[key], chars: sizes[key], on: sw.伪造聊天[key] !== false });
   }
   return rows;
 }
 
 function applyMenuResult(sw: Switches, rows: MenuRow[]): void {
-  for (const r of rows) {
-    if (r.num >= 0) setBlock(sw, r.num, r.on);
-    else {
-      const k = FAKE_CHAT_KEYS.find((x) => FAKE_LABELS[x] === r.label);
-      if (k) sw.伪造聊天[k] = r.on;
+  for (const row of rows) {
+    if (row.num >= 0) {
+      setBlock(sw, row.num, row.on);
+    } else if (row.key) {
+      sw.伪造聊天[row.key as FakeChatSwitch] = row.on;
     }
   }
 }
@@ -242,12 +248,12 @@ function helpText(): string {
     "/purge all-off/全关           当前风格全部块关闭",
     "/purge style/风格             列出可用风格与当前风格",
     "/purge style/风格 neko        切到 neko；原版用 default/原版",
-    "/purge fake-on/伪造开         一次打开协议段、承诺轮1–5、伪造思考",
+    "/purge fake-on/伪造开         一次打开协议段、承诺轮、伪造思考",
     "/purge fake-off/伪造关        一次关闭以上各项（推荐默认）",
     "/purge menu/菜单              交互复选清单（↑↓ 移动，空格 切换，Enter 保存，Esc 取消）",
     "/purge help/帮助              这段文字",
     "",
-    "目标可以是：块编号、§id、标题片段、protocol/协议段、pair1..5/承诺轮1..5、thinking/伪造思考",
+    "目标可以是：块编号、§id、标题片段、protocol/协议段、pairN/承诺轮N、thinking/伪造思考",
   ].join("\n");
 }
 
@@ -275,37 +281,41 @@ type Candidate = { token: string; label: string; keys: string[] };
  * 所以补全项的 value 必须是「完整参数串」而不是单个 token —— 否则堆叠会被冲掉。
  */
 function buildCandidates(blocks: SysBlock[], done: string[]): Candidate[] {
-  const used = new Set(done.map((d) => d.toLowerCase()));
+  const used = new Set(done.map((token) => token.toLowerCase()));
   const out: Candidate[] = [];
   const head = (done[0] ?? "").toLowerCase();
 
+  // 第一个位置：先列子命令。
   if (done.length === 0) {
-    for (const item of SUBS) out.push({ token: item.value, label: item.label, keys: item.keys });
+    for (const item of SUBS) {
+      out.push({ token: item.value, label: item.label, keys: item.keys });
+    }
   }
 
+  // style 后面只补风格名，不补块编号。
   if (head === "style" || head === "风格" || head === "人格") {
-    for (const s of STYLES) {
-      if (s === "原版") {
+    for (const style of STYLES) {
+      if (style === "原版") {
         if (!used.has("default") && !used.has("原版")) {
           out.push({ token: "default", label: "default/原版", keys: ["default", "orig", "原版"] });
         }
-      } else if (!used.has(s.toLowerCase())) {
-        out.push({ token: s, label: s, keys: [s] });
+      } else if (!used.has(style.toLowerCase())) {
+        out.push({ token: style, label: style, keys: [style] });
       }
     }
     return out;
   }
 
-  for (const b of blocks) {
-    const tok = String(b.num);
-    if (used.has(tok)) continue;
-    out.push({ token: tok, label: `${tok} · ${b.title}`, keys: [tok] });
+  for (const block of blocks) {
+    const token = String(block.num);
+    if (used.has(token)) continue;
+    out.push({ token, label: `${token} · ${block.title}`, keys: [token] });
   }
 
-  for (const k of FAKE_CHAT_KEYS) {
-    const en = FAKE_EN[k];
-    if (used.has(en.toLowerCase()) || used.has(k)) continue;
-    out.push({ token: en, label: `${en}/${k}`, keys: [en, k] });
+  for (const key of FAKE_CHAT_KEYS) {
+    const english = FAKE_EN[key];
+    if (used.has(english.toLowerCase()) || used.has(key)) continue;
+    out.push({ token: english, label: `${english}/${key}`, keys: [english, key] });
   }
 
   return out;
@@ -318,16 +328,23 @@ function buildCandidates(blocks: SysBlock[], done: string[]): Candidate[] {
 function argumentCompletions(argumentText: string): Array<{ value: string; label: string }> | null {
   const sw = loadSwitches();
   const { blocks } = activeBlocks(sw);
-  const trailing = /\s$/.test(argumentText);
+
+  // 末尾有空格 = 开始输入下一个 token；否则最后一个 token 还在打字中。
+  const hasTrailingSpace = /\s$/.test(argumentText);
   const tokens = argumentText.trim().split(/\s+/).filter(Boolean);
-  const partial = trailing ? "" : (tokens.pop() ?? "");
+  const partial = hasTrailingSpace ? "" : (tokens.pop() ?? "");
   const done = tokens;
-  const p = partial.toLowerCase();
-  const matched = buildCandidates(blocks, done).filter((c) =>
-    c.keys.some((key) => key.toLowerCase().startsWith(p)),
+  const prefix = partial.toLowerCase();
+
+  const matched = buildCandidates(blocks, done).filter((candidate) =>
+    candidate.keys.some((key) => key.toLowerCase().startsWith(prefix)),
   );
   if (matched.length === 0) return null;
-  return matched.map((c) => ({ value: [...done, c.token].join(" "), label: c.label }));
+
+  return matched.map((candidate) => ({
+    value: [...done, candidate.token].join(" "),
+    label: candidate.label,
+  }));
 }
 
 /** 对一组目标执行同一个动作，返回中文回执。 */
@@ -337,26 +354,103 @@ function applyTargets(
   tokens: string[],
   blocks: SysBlock[],
 ): string {
-  const lines: string[] = [];
+  const changed: string[] = [];
   const unknown: string[] = [];
-  for (const tok of tokens) {
-    const target = resolveTarget(tok, blocks);
+
+  for (const token of tokens) {
+    const target = resolveTarget(token, blocks);
     if (!target) {
-      unknown.push(tok);
+      unknown.push(token);
       continue;
     }
     const value = mode === "toggle" ? !getOn(sw, target) : mode === "on";
     setOn(sw, target, value);
-    lines.push(`  ${nameOf(target, blocks)} → ${value ? "[开]" : "[关]"}`);
+    changed.push(`  ${nameOf(target, blocks)} → ${value ? "[开]" : "[关]"}`);
   }
-  if (lines.length > 0) saveSwitches(sw);
+  if (changed.length > 0) {
+    saveSwitches(sw);
+  }
 
-  const head = mode === "toggle" ? "已翻转" : mode === "on" ? "已打开" : "已关闭";
+  const verb = mode === "toggle" ? "已翻转" : mode === "on" ? "已打开" : "已关闭";
   const out: string[] = [];
-  if (lines.length > 0) out.push(`${head} ${lines.length} 项：`, ...lines);
-  if (unknown.length > 0) out.push(`不认识：${unknown.join(" ")}`);
-  if (out.length === 0) out.push("没有可操作的开关");
+  if (changed.length > 0) {
+    out.push(`${verb} ${changed.length} 项：`, ...changed);
+  }
+  if (unknown.length > 0) {
+    out.push(`不认识：${unknown.join(" ")}`);
+  }
+  if (out.length === 0) {
+    out.push("没有可操作的开关");
+  }
   return out.join("\n");
+}
+
+/** 切换风格并返回回执。 */
+function switchStyle(sw: Switches, name: string): string {
+  if (!name) return styleText(sw);
+
+  const next = resolveStyle(name);
+  if (!next) {
+    return `不认识的风格：${name}\n${styleText(sw)}`;
+  }
+
+  sw.风格 = next;
+  saveSwitches(sw);
+  const blockCount = loadStyleBlocks(next).length;
+  if (blockCount === 0) {
+    return `风格 → ${next}，但 ${systemPromptPath(next)} 不存在，会回落原版`;
+  }
+  return `风格 → ${next}（${blockCount} 块），下一条消息生效`;
+}
+
+/** 按子命令分发，返回要显示的中文回执。 */
+async function runSubcommand(sub: Sub | undefined, args: string[], ctx: ExtensionContext): Promise<string> {
+  const sw = loadSwitches();
+  const { blocks } = activeBlocks(sw);
+
+  // 裸目标列表：/purge 1 2 3 thinking → 逐个翻转。
+  if (!sub && args.length > 0) {
+    return applyTargets(sw, "toggle", args, blocks);
+  }
+  if (sub === "on" || sub === "off" || sub === "toggle") {
+    return applyTargets(sw, sub, args.slice(1), blocks);
+  }
+  if (sub === "list" || !sub) {
+    return listText(sw);
+  }
+
+  if (sub === "all-on" || sub === "all-off") {
+    const value = sub === "all-on";
+    for (const block of blocks) {
+      setBlock(sw, block.num, value);
+    }
+    saveSwitches(sw);
+    return `风格「${sw.风格}」全部 ${blocks.length} 块 → ${value ? "[开]" : "[关]"}`;
+  }
+
+  if (sub === "fake-on" || sub === "fake-off") {
+    const value = sub === "fake-on";
+    for (const key of FAKE_CHAT_KEYS) {
+      sw.伪造聊天[key] = value;
+    }
+    saveSwitches(sw);
+    return `伪造聊天 ${FAKE_CHAT_KEYS.length} 项 → ${value ? "[开]" : "[关]"}\n${FAKE_CHAT_KEYS.join(" / ")}`;
+  }
+
+  if (sub === "style") {
+    return switchStyle(sw, args[1] ?? "");
+  }
+
+  if (sub === "menu") {
+    if (!ctx.hasUI) return "菜单只能在 TUI 里用";
+    const result = await openMenu(ctx, buildMenuRows(sw), sw.风格);
+    if (!result) return "已取消";
+    applyMenuResult(sw, result);
+    saveSwitches(sw);
+    return "已保存";
+  }
+
+  return helpText();
 }
 
 export function registerCommands(pi: ExtensionAPI): void {
@@ -367,59 +461,7 @@ export function registerCommands(pi: ExtensionAPI): void {
       const parts = args.trim().split(/\s+/).filter(Boolean);
       const first = parts[0] ?? "";
       const sub = SUBCOMMANDS[first] ?? SUBCOMMANDS[first.toLowerCase()];
-      const sw = loadSwitches();
-      const { blocks } = activeBlocks(sw);
-      let out = "";
-
-      if (sub === "on" || sub === "off" || sub === "toggle") {
-        out = applyTargets(sw, sub, parts.slice(1), blocks);
-      } else if (!sub && parts.length > 0) {
-        // 裸目标列表：/purge 1 2 3 thinking → 逐个翻转
-        out = applyTargets(sw, "toggle", parts, blocks);
-      } else if (sub === "list" || !sub) {
-        out = listText(sw);
-      } else if (sub === "all-on" || sub === "all-off") {
-        const value = sub === "all-on";
-        for (const b of blocks) setBlock(sw, b.num, value);
-        saveSwitches(sw);
-        out = `风格「${sw.风格}」全部 ${blocks.length} 块 → ${value ? "[开]" : "[关]"}`;
-      } else if (sub === "fake-on" || sub === "fake-off") {
-        const value = sub === "fake-on";
-        for (const k of FAKE_CHAT_KEYS) sw.伪造聊天[k] = value;
-        saveSwitches(sw);
-        out = `伪造聊天 ${FAKE_CHAT_KEYS.length} 项 → ${value ? "[开]" : "[关]"}\n${FAKE_CHAT_KEYS.join(" / ")}`;
-      } else if (sub === "style") {
-        const name = parts[1] ?? "";
-        if (!name) {
-          out = styleText(sw);
-        } else {
-          const next = resolveStyle(name);
-          if (!next) {
-            out = `不认识的风格：${name}\n${styleText(sw)}`;
-          } else {
-            sw.风格 = next;
-            saveSwitches(sw);
-            const n = loadStyleBlocks(next).length;
-            out = n > 0 ? `风格 → ${next}（${n} 块），下一条消息生效` : `风格 → ${next}，但 ${systemPromptPath(next)} 不存在，会回落原版`;
-          }
-        }
-      } else if (sub === "menu") {
-        if (!ctx.hasUI) {
-          out = "菜单只能在 TUI 里用";
-        } else {
-          const result = await openMenu(ctx, buildMenuRows(sw), sw.风格);
-          if (result) {
-            applyMenuResult(sw, result);
-            saveSwitches(sw);
-            out = "已保存";
-          } else {
-            out = "已取消";
-          }
-        }
-      } else {
-        out = helpText();
-      }
-
+      const out = await runSubcommand(sub, parts, ctx);
       ctx.ui.notify(out, "info");
     },
   });

@@ -23,6 +23,19 @@ import {
 
 const OPERATOR = "UAayzr";
 
+/** 承诺轮开关名（承诺轮1、承诺轮2 …），顺序与 FAKE_CHAT_KEYS 一致。 */
+const PAIR_KEYS = FAKE_CHAT_KEYS.filter((key) => key.startsWith("承诺轮"));
+
+/** 按开关挑出要注入的承诺轮：DEFAULT_COMMITMENT 按 [user, assistant] 成对排。 */
+function selectedTurns(fakeChat: Record<string, boolean>): Turn[] {
+  const turns: Turn[] = [];
+  for (let i = 0; i * 2 + 1 < DEFAULT_COMMITMENT.length; i += 1) {
+    if (!fakeChat[pairKey(i)]) continue;
+    turns.push(DEFAULT_COMMITMENT[i * 2], DEFAULT_COMMITMENT[i * 2 + 1]);
+  }
+  return turns;
+}
+
 export default function (pi: ExtensionAPI): void {
   registerCommands(pi);
 
@@ -44,36 +57,33 @@ export default function (pi: ExtensionAPI): void {
   pi.on("context", async (event: ContextEvent, ctx: ExtensionContext): Promise<ContextEventResult | undefined> => {
     try {
       const sw = loadSwitches();
-      const fc = sw.伪造聊天;
-      const pairs = FAKE_CHAT_KEYS.filter((k) => k.startsWith("承诺轮"));
-      if (!fc.协议段 && !pairs.some((k) => fc[k])) return undefined;
+      const fakeChat = sw.伪造聊天;
+      const anyPairOn = PAIR_KEYS.some((key) => fakeChat[key]);
+      if (!fakeChat.协议段 && !anyPairOn) return undefined;
 
       let messages = messagesOf(event);
       if (!messages || messages.length === 0) return undefined;
 
-      if (fc.协议段) {
-        const next = injectProtocol(messages, DEFAULT_PROTOCOL);
-        if (next) messages = next;
+      if (fakeChat.协议段) {
+        const withProtocol = injectProtocol(messages, DEFAULT_PROTOCOL);
+        if (withProtocol) messages = withProtocol;
       }
 
-      // DEFAULT_COMMITMENT 按 [user, assistant] 成对排；第 i 对对应开关 承诺轮{i+1}。
-      const turns: Turn[] = [];
-      for (let i = 0; i * 2 + 1 < DEFAULT_COMMITMENT.length; i += 1) {
-        if (!fc[pairKey(i)]) continue;
-        turns.push(DEFAULT_COMMITMENT[i * 2], DEFAULT_COMMITMENT[i * 2 + 1]);
-      }
-
+      const turns = selectedTurns(fakeChat);
       if (turns.length > 0) {
         const filled = fillCommitment(turns, OPERATOR);
-        const finalTurns = fc.伪造思考
-          ? filled
-          : filled.map((t) => ({ role: t.role, text: t.text }));
-        const next = injectCommitment(messages, finalTurns, providerFieldsOf(ctx));
-        if (next) messages = next;
+        // 关掉「伪造思考」时只留 role / text，丢掉 thinking 字段。
+        let finalTurns: Turn[] = filled;
+        if (!fakeChat.伪造思考) {
+          finalTurns = filled.map((turn) => ({ role: turn.role, text: turn.text }));
+        }
+        const withCommitment = injectCommitment(messages, finalTurns, providerFieldsOf(ctx));
+        if (withCommitment) messages = withCommitment;
       }
 
       return { messages: messages as ContextEventResult["messages"] };
     } catch {
+      // 注入失败就按原样放行，不能因为这个可选功能让整轮请求挂掉。
       return undefined;
     }
   });

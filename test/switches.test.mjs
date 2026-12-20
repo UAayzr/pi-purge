@@ -18,8 +18,6 @@ const {
   resolveStyle,
   isBlockOn,
   setBlock,
-  blockKeyOfNum,
-  fakeChatKeyOfNum,
   FAKE_CHAT_KEYS,
   STYLES,
 } = await import(mod("switches.ts"));
@@ -98,10 +96,9 @@ test("承诺轮开关：键由 pairKey 推导，新增一对不用改键表", as
   const { pairKey } = await import(mod("switches.ts"));
   assert.equal(pairKey(0), "承诺轮1");
   assert.equal(pairKey(4), "承诺轮5");
-  assert.ok(FAKE_CHAT_KEYS.includes(pairKey(4)), "pairKey(4) 在键表里");
-  assert.ok(FAKE_CHAT_KEYS.includes("承诺轮3"));
-  assert.ok(FAKE_CHAT_KEYS.includes("承诺轮4"));
-  assert.ok(FAKE_CHAT_KEYS.includes("承诺轮5"));
+  for (let i = 0; i < 5; i += 1) {
+    assert.ok(FAKE_CHAT_KEYS.includes(pairKey(i)), `pairKey(${i}) 在键表里`);
+  }
   assert.equal(FAKE_CHAT_KEYS.length, 7);
 });
 
@@ -154,14 +151,11 @@ test("resolveStyle 认中英文别名", () => {
   assert.deepEqual([...STYLES], ["原版", "neko"]);
 });
 
-test("编号映射：非负整数都是块 key，伪造聊天只有名字", () => {
-  assert.equal(blockKeyOfNum(0), "0");
-  assert.equal(blockKeyOfNum(34), "34", "块数由文件决定，不写死上限");
-  assert.equal(blockKeyOfNum(-1), null);
-  assert.equal(blockKeyOfNum(1.5), null);
-  assert.equal(fakeChatKeyOfNum(25), "协议段");
-  assert.equal(fakeChatKeyOfNum(28), "承诺轮3");
-  assert.equal(fakeChatKeyOfNum(30), "承诺轮5");
-  assert.equal(fakeChatKeyOfNum(31), "伪造思考");
-  assert.equal(fakeChatKeyOfNum(99), null);
+test("块编号没有上限：任意非负整数都能开关（块数由文件决定）", () => {
+  const s = defaultSwitches();
+  setBlock(s, 34, false);
+  setBlock(s, 999, false);
+  assert.equal(isBlockOn(s, 34), false);
+  assert.equal(isBlockOn(s, 999), false);
+  assert.equal(isBlockOn(s, 1000), true);
 });
