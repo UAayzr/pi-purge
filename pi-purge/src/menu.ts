@@ -6,6 +6,8 @@ import { Key, matchesKey, truncateToWidth } from "@earendil-works/pi-tui";
 export type MenuRow = {
   /** 块编号；伪造聊天行用 -1（那一组只按名字开关，编号会跟块撞）。 */
   num: number;
+  /** 伪造聊天行的开关键；块行用 null。保存时按它回写，不靠 label 反查。 */
+  key: string | null;
   label: string;
   chars: number;
   on: boolean;
