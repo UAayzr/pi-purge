@@ -15,6 +15,8 @@ import {
   type TuiMouseEventResult,
 } from "@earendil-works/pi-tui";
 import { activeStyleBlocks } from "./blocks.ts";
+import { noteOf } from "./block-notes.ts";
+import { FAKE_NOTES } from "./fake-names.ts";
 import {
   buildRows,
   clampCursor,
@@ -33,8 +35,8 @@ import {
 } from "./panel.ts";
 import type { Switches } from "./switches.ts";
 
-/** 表头和表尾占掉几行：标题 + 两条分隔线 + 过滤行 + 汇总行 + 两行提示，再留一点余量。 */
-const CHROME_LINES = 10;
+/** 表头和表尾占掉几行：标题 + 两条分隔线 + 说明行 + 过滤行 + 汇总行 + 两行提示，再留一点余量。 */
+const CHROME_LINES = 11;
 /** 视口最少留几行，终端再矮也不低于这个数。 */
 const MIN_VIEWPORT = 5;
 /** 读不到终端高度时的兜底。 */
@@ -319,6 +321,24 @@ export async function openPanel(ctx: ExtensionContext, original: Switches): Prom
         return theme.fg(color, body) + " ".repeat(pad) + theme.fg("dim", chars);
       }
 
+      /** 光标所在那一行的中文说明，底栏显示。没有说明时返回空串。 */
+      function noteOfCursor(): string {
+        const row = rows[cursor];
+        if (!row) {
+          return "";
+        }
+        if (row.kind === "style") {
+          return "风格：← → 或 Tab 切换两套提示词";
+        }
+        if (row.kind === "group") {
+          return row.label;
+        }
+        if (row.kind === "fake") {
+          return FAKE_NOTES[row.key];
+        }
+        return noteOf(row.id);
+      }
+
       function render(width: number): string[] {
         // 缓存按「宽度 + 终端高度」判等：pi-tui 的 resize 回调只调 requestRender()、不调 invalidate()，
         // 只改高度（拉高或压矮窗口）时宽度没变，只看宽度会一直命中旧缓存，视口不跟着重排。
@@ -353,6 +373,12 @@ export async function openPanel(ctx: ExtensionContext, original: Switches): Prom
         }
 
         push(theme.fg("dim", "─".repeat(w)), -1);
+
+        // 光标行的中文说明：英文标题看不懂时，靠这一行知道这块管什么。
+        const note = noteOfCursor();
+        if (note !== "") {
+          push(theme.fg("text", `  ${note}`), -1);
+        }
 
         // 过滤行：正在过滤，或者过滤词还没清空时才画。
         const query = input.getValue();

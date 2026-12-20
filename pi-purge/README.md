@@ -221,17 +221,29 @@ pi-purge/
 │   ├── commands.ts      /purge 命令（菜单走函数内 await import，不顶层依赖 pi-tui）
 │   ├── complete.ts      参数补全候选（纯逻辑）
 │   ├── panel.ts         开关板状态：行模型 / 草稿 / 勾选 / 批量 / 视口（纯逻辑）
-│   ├── fake-names.ts    伪造聊天开关的英文名、中文标签、字符数（纯逻辑）
+│   ├── fake-names.ts    伪造聊天开关的英文名、中文标签、说明、字符数（纯逻辑）
+│   ├── block-notes.ts   提示词块的中文说明：块 id → 一句话讲清这块管什么（纯逻辑）
 │   ├── menu.ts          ctx.ui.custom 开关板：渲染 + 按键 + 鼠标
 │   ├── commitment.ts    伪造聊天的文本与注入函数
 │   ├── split.ts         splitSections()
 │   ├── config.ts        agentDir() / purgeHome() / systemPromptPath()
 │   └── util.ts
-└── test/                node --test test/*.test.mjs（108 用例）
+└── test/                node --test test/*.test.mjs（113 用例）
 ```
 
-`complete.ts` / `panel.ts` / `fake-names.ts` 不 import pi-tui，所以测试能直接加载；
+`complete.ts` / `panel.ts` / `fake-names.ts` / `block-notes.ts` 不 import pi-tui，所以测试能直接加载；
 `commands.ts` 也只对菜单做函数内动态导入，同样能进测试。只有 `menu.ts` 依赖 pi-tui。
+
+### 每块的中文说明
+
+面板和清单上只有英文标题（`§0 PRIORITY`、`§9f PROSCRIPTION` …），看不出这块管什么。
+所以每块配了一句人话，写在 `src/block-notes.ts` 的 `BLOCK_NOTES` 里（键是块 id，两套提示词共用）：
+
+- **面板**：光标所在那一行的说明显示在表尾分隔线下面。
+- **`/purge list`**：每块标题下面缩进一行。
+- 伪造聊天 7 项的说明在 `src/fake-names.ts` 的 `FAKE_NOTES`。
+
+新增块时要在这里补一行——`test/block-notes.test.mjs` 会检查两套提示词的每一块都有说明。
 
 运行时只读**包内**的 `pi-purge/SYSTEM.md` / `pi-purge/SYSTEM.neko.md`；
 仓库根的同名文件是工作副本，**不参与运行**——要改就改包内那两份（或两份一起改，再从根同步过来）。

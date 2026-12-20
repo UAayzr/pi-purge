@@ -8,8 +8,9 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { systemPromptPath } from "./config.ts";
 import { activeStyleBlocks, loadStyleBlocks, type SysBlock } from "./blocks.ts";
+import { noteOf } from "./block-notes.ts";
 import { argumentCompletions } from "./complete.ts";
-import { FAKE_ALIASES, FAKE_LABELS, fakeChatSizes } from "./fake-names.ts";
+import { FAKE_ALIASES, FAKE_LABELS, FAKE_NOTES, fakeChatSizes } from "./fake-names.ts";
 import { countChanges } from "./panel.ts";
 import {
   FAKE_CHAT_KEYS,
@@ -86,12 +87,17 @@ function listText(sw: Switches): string {
   let total = 0;
 
   // 块开关按 style 读，也就是这批块实际所属的风格。
+  // 每行后面跟一句中文说明：英文标题看不出这块管什么。
   for (const block of blocks) {
     const on = isBlockOn(sw, block.num, style);
     total += 1;
     if (on) onCount += 1;
     const num = String(block.num).padStart(2, " ");
     lines.push(`${num}  ${on ? "[开]" : "[关]"}  ${String(block.chars).padStart(5)}  ${block.title}`);
+    const note = noteOf(block.id);
+    if (note !== "") {
+      lines.push(`      ${note}`);
+    }
   }
 
   lines.push("    ── 伪造聊天（/purge off/关 protocol/协议段）──");
@@ -100,6 +106,7 @@ function listText(sw: Switches): string {
     total += 1;
     if (on) onCount += 1;
     lines.push(`    ${on ? "[开]" : "[关]"}  ${String(sizes[key]).padStart(5)}  ${FAKE_LABELS[key]}`);
+    lines.push(`      ${FAKE_NOTES[key]}`);
   }
 
   lines.push("");
