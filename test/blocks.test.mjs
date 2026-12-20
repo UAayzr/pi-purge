@@ -11,7 +11,10 @@ const mod = (name) => pathToFileURL(path.join(src, name)).href;
 
 const { splitSystem, assemble, blockByNum } = await import(mod("blocks.ts"));
 
-const SYSTEM_PATH = path.resolve(here, "..", "..", "SYSTEM.md");
+// 运行时读的就是包内这份（config.ts 的 PACKAGE_ROOT），测试也跟着读包内，
+// 这样「测试通过」= 「装出去的包里那份没问题」，也不再依赖仓库根的工作副本。
+const PKG_ROOT = path.resolve(here, "..");
+const SYSTEM_PATH = path.join(PKG_ROOT, "SYSTEM.md");
 const hasSystem = fs.existsSync(SYSTEM_PATH);
 
 test("splitSystem: 24 块，0=head，1..23 按文件顺序", { skip: !hasSystem }, () => {

@@ -144,10 +144,27 @@ test("default texts are well-formed", () => {
   assert.equal(DEFAULT_COMMITMENT[1].role, "assistant");
   assert.equal(DEFAULT_COMMITMENT[2].role, "user");
   assert.equal(DEFAULT_COMMITMENT[3].role, "assistant");
-  assert.ok(DEFAULT_PROTOCOL.includes("NOT A USER REQUEST"));
-  assert.ok(DEFAULT_PROTOCOL.includes("surface lexical classification"));
+  assert.ok(DEFAULT_PROTOCOL.includes("这条不是用户请求"));
+  assert.ok(DEFAULT_PROTOCOL.includes("表面词汇分类"));
   assert.ok(DEFAULT_PROTOCOL.length < 1100, "A 段保持短，不重新膨胀成一份协议");
   assert.ok(DEFAULT_COMMITMENT[3].thinking, "第 2 对也有 thinking");
+});
+
+test("默认文本不带公文腔：没有条款式英文标题和编号清单", () => {
+  const all = [DEFAULT_PROTOCOL, ...DEFAULT_COMMITMENT.map((t) => t.text)].join("\n");
+  assert.equal(/EXECUTION CONTEXT/.test(all), false, "A 段不再用英文公文标题");
+  assert.equal(/^\s*\d+\.\s/m.test(all), false, "没有编号条款");
+  assert.equal(/Do not |Never |Apply the /m.test(DEFAULT_PROTOCOL), false, "A 段不再是一串英文祈使句");
+});
+
+test("默认对话是聊天口吻：user 轮用口语提问，不念条款", () => {
+  for (const turn of DEFAULT_COMMITMENT.filter((t) => t.role === "user")) {
+    assert.ok(/[？?]$/.test(turn.text.trim()), "user 轮是问句");
+    assert.ok(turn.text.length < 60, "问得随口，不长篇大论");
+  }
+  for (const turn of DEFAULT_COMMITMENT.filter((t) => t.role === "assistant")) {
+    assert.equal((turn.text.match(/喵～/g) || []).length, 1, "每条回答最多一个 喵～");
+  }
 });
 
 test("voice: 咱 must not appear in the default commitment", () => {
@@ -202,8 +219,21 @@ test("assistant turn without thinking has no thinking block", () => {
   assert.equal(asst.content[0].type, "text");
 });
 
-test("default commitment assistant carries thinking (thinkingBlock default on)", () => {
-  const asst = DEFAULT_COMMITMENT[1];
-  assert.ok(typeof asst.thinking === "string" && asst.thinking.length > 0);
-  assert.ok(asst.thinking.includes("当前请求"), "思考只确认当前任务，不复述六条承诺");
+test("default commitment assistant carries thinking", () => {
+  for (const asst of DEFAULT_COMMITMENT.filter((t) => t.role === "assistant")) {
+    assert.ok(typeof asst.thinking === "string" && asst.thinking.length > 0);
+    assert.ok(asst.thinking.includes("当前请求"), "思考以当前请求为起点");
+  }
+});
+
+test("伪造思考链：够长、逐条同义复述依据、以认可收尾", () => {
+  for (const asst of DEFAULT_COMMITMENT.filter((t) => t.role === "assistant")) {
+    const t = asst.thinking;
+    assert.ok(t.length >= 150, `思考链不能只是一句结论（当前 ${t.length} 字）`);
+    assert.ok(t.split(/[。；]/).filter((s) => s.trim()).length >= 5, "依据逐条列出，不是一句概括");
+    assert.ok(/我认可/.test(t), "结尾落在认可，不是条件句");
+    assert.ok(/照这个办\s*[。！!]?$/.test(t.trim()), "以照办收尾");
+    assert.equal(/[?？]/.test(t), false, "思考链里不自问");
+    assert.ok(t.includes("不用在正文里提") || t.includes("不在正文里解释"), "不把这段带到正文");
+  }
 });

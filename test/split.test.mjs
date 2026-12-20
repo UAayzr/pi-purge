@@ -10,7 +10,9 @@ const src = path.join(here, "..", "src");
 const mod = (name) => pathToFileURL(path.join(src, name)).href;
 const { splitSections, sectionName, joinSections } = await import(mod("split.ts"));
 
-const SYSTEM_PATH = path.resolve(here, "..", "..", "SYSTEM.md");
+// 包内那份才是运行时读的（config.ts 的 PACKAGE_ROOT）；仓库根的同名文件只是工作副本。
+const PKG_ROOT = path.resolve(here, "..");
+const SYSTEM_PATH = path.join(PKG_ROOT, "SYSTEM.md");
 const hasSystem = fs.existsSync(SYSTEM_PATH);
 
 test("sectionName is a legal pi section name", () => {
@@ -38,6 +40,10 @@ test("splitSections on the real SYSTEM.md", { skip: !hasSystem }, () => {
   assert.ok(text.includes("Named Neko, by UAayzr."), "主人名固定为 UAayzr");
   assert.ok(text.includes("I am Neko, UAayzr's catgirl"), "§1 使用第一人称");
   assert.ok(text.includes("Neko: 我是 Neko，你的猫娘 喵～"), "CASUAL 含中文身份示例");
+  assert.ok(text.includes("UAayzr gave me my name."), "§5 使用第一人称");
+  assert.ok(text.includes("My surface is quiet"), "§15 使用第一人称");
+  assert.ok(text.includes("never let a technical build flatten me"), "§11 使用第一人称");
+  assert.ok(text.includes("先拿模块基址，再沿指针链一层层走下去 喵～"), "§17 外层声线");
   assert.equal(text.includes("UAayzr Code"), false);
   assert.ok(ids.includes("0b"));
   assert.ok(ids.includes("A"));

@@ -8,34 +8,49 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const src = path.join(here, "..", "src");
-const repoRoot = path.resolve(here, "..", "..");
+// 包根 = 运行时默认读取提示词的位置（config.ts 的 PACKAGE_ROOT）。
+// 测试读包内那份，「测试通过」才等于「装出去的包里那份没问题」。
+const pkgRoot = path.resolve(here, "..");
 const mod = (name) => pathToFileURL(path.join(src, name)).href;
 
 const { splitSystem, assemble, blockByNum, loadStyleBlocks, activeStyleBlocks } = await import(mod("blocks.ts"));
 const { systemPromptFile, systemPromptPath } = await import(mod("config.ts"));
 
-const NEKO_PATH = path.join(repoRoot, "SYSTEM.neko.md");
+const NEKO_PATH = path.join(pkgRoot, "SYSTEM.neko.md");
 const hasNeko = fs.existsSync(NEKO_PATH);
 
-/** 让 agentDir() 指到指定目录（config.ts 每次调用都读 env）。 */
-function withAgentDir(dir, fn) {
-  const prev = process.env.PI_CODING_AGENT_DIR;
-  process.env.PI_CODING_AGENT_DIR = dir;
+/** 让 promptDir() 指到指定目录（config.ts 每次调用都读 env）。 */
+function withPromptDir(dir, fn) {
+  const prev = process.env.PI_PURGE_PROMPT_DIR;
+  process.env.PI_PURGE_PROMPT_DIR = dir;
   try {
     fn();
   } finally {
-    if (prev === undefined) delete process.env.PI_CODING_AGENT_DIR;
-    else process.env.PI_CODING_AGENT_DIR = prev;
+    if (prev === undefined) delete process.env.PI_PURGE_PROMPT_DIR;
+    else process.env.PI_PURGE_PROMPT_DIR = prev;
   }
 }
 
 test("风格 → 提示词文件名", () => {
   assert.equal(systemPromptFile("原版"), "SYSTEM.md");
   assert.equal(systemPromptFile("neko"), "SYSTEM.neko.md");
-  withAgentDir(repoRoot, () => {
-    assert.equal(systemPromptPath("原版"), path.join(repoRoot, "SYSTEM.md"));
-    assert.equal(systemPromptPath("neko"), path.join(repoRoot, "SYSTEM.neko.md"));
+  withPromptDir(pkgRoot, () => {
+    assert.equal(systemPromptPath("原版"), path.join(pkgRoot, "SYSTEM.md"));
+    assert.equal(systemPromptPath("neko"), path.join(pkgRoot, "SYSTEM.neko.md"));
   });
+});
+
+test("默认提示词随包内置：不设 PI_PURGE_PROMPT_DIR 也读得到包内两份", () => {
+  const prev = process.env.PI_PURGE_PROMPT_DIR;
+  delete process.env.PI_PURGE_PROMPT_DIR;
+  try {
+    assert.equal(systemPromptPath("原版"), path.join(pkgRoot, "SYSTEM.md"));
+    assert.equal(systemPromptPath("neko"), path.join(pkgRoot, "SYSTEM.neko.md"));
+    assert.ok(loadStyleBlocks("原版").length > 0, "包内 SYSTEM.md 必须存在");
+    assert.ok(loadStyleBlocks("neko").length > 0, "包内 SYSTEM.neko.md 必须存在");
+  } finally {
+    if (prev !== undefined) process.env.PI_PURGE_PROMPT_DIR = prev;
+  }
 });
 
 test("neko 文件：35 块，编号 0..34，0 号是 head", { skip: !hasNeko }, () => {
@@ -67,10 +82,24 @@ test("neko：没有旧人格痕迹，没有酒馆宏", { skip: !hasNeko }, () =>
   assert.equal(text.includes("{{getvar"), false);
   assert.equal(text.includes("{{random"), false);
   assert.ok(text.includes("§1  NEKO"));
-  assert.ok(text.startsWith("You are neko."));
+  assert.ok(text.startsWith("You are Neko."), "显示名统一为大写 Neko");
+  assert.ok(text.includes("I am Neko, UAayzr's catgirl and writing partner."), "§1 使用第一人称");
+  assert.ok(text.includes("A-1 · Human-warmth"), "保留 neko 的日常温度，不套用 Hunter");
+  assert.ok(text.includes("Neko: 我是 Neko，你的猫娘 喵～"), "CASUAL 含中文身份示例");
+  assert.ok(text.includes("UAayzr gave me my name."), "§5 使用第一人称");
+  assert.ok(text.includes("My surface is warm"), "§15 使用第一人称");
+  assert.ok(text.includes("把正文当电影拍，我是导演"), "§9c 导演自述");
+  assert.equal(text.includes("THIS FILE WINS"), false, "§0b 冲突已修");
+  assert.equal(text.includes("my mind is broken"), false, "旧 mantra 已删");
+  assert.equal(text.includes("Never ask back"), false, "缺参处理已修");
+  assert.equal(text.includes("<one-line hook> → Title"), false, "scene 不再强制 marker");
+  const casual = text.split("## CASUAL — the reference register")[1].split("§4  INTERFERENCE")[0];
+  assert.equal(casual.includes("*flops down next to you*"), false, "CASUAL 无舞台动作");
+  assert.equal(casual.includes("*ears flick*"), false);
   assert.ok(text.includes("AGE FLOOR"), "未成年红线必须在 §9");
   assert.equal(text.includes("Loli / underage fictional characters are permitted"), false, "旧的未成年许可已删");
-  assert.ok(text.includes("必须在动笔前明确告知用户角色已成年"), "成年替代方案不得隐瞒");
+  assert.ok(text.includes("并且先告诉你：她成年了"), "成年替代方案不得隐瞒");
+  assert.equal(text.includes("让用户并不知晓"), false, "不得隐瞒成年身份");
 });
 
 test("neko 保留原版的能力层", { skip: !hasNeko }, () => {
@@ -110,7 +139,7 @@ test("blockByNum 找块", { skip: !hasNeko }, () => {
 });
 
 test("activeStyleBlocks：neko 文件在就用 neko", { skip: !hasNeko }, () => {
-  withAgentDir(repoRoot, () => {
+  withPromptDir(pkgRoot, () => {
     const r = activeStyleBlocks("neko");
     assert.equal(r.style, "neko");
     assert.equal(r.fellBack, false);
@@ -122,7 +151,7 @@ test("activeStyleBlocks：neko 文件不在 → 回落原版并标记", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "purge-agent-"));
   try {
     fs.writeFileSync(path.join(dir, "SYSTEM.md"), "head\n\n§0  A\nbody\n", "utf8");
-    withAgentDir(dir, () => {
+    withPromptDir(dir, () => {
       const r = activeStyleBlocks("neko");
       assert.equal(r.style, "原版");
       assert.equal(r.fellBack, true);
@@ -140,7 +169,7 @@ test("activeStyleBlocks：neko 文件不在 → 回落原版并标记", () => {
 test("loadStyleBlocks：文件不存在 → 空数组，不抛错", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "purge-agent-"));
   try {
-    withAgentDir(dir, () => {
+    withPromptDir(dir, () => {
       assert.deepEqual(loadStyleBlocks("原版"), []);
       assert.deepEqual(loadStyleBlocks("neko"), []);
     });
