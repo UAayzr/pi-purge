@@ -67,12 +67,16 @@ pi 自己的 `discoverSystemPromptFile()` 不会加载包内的 `SYSTEM.neko.md`
 {
   "风格": "原版",
   "块": { "原版": { "6": false }, "neko": { "15": false } },
-  "伪造聊天": { "协议段": false, "承诺轮1": false, "承诺轮2": false, "伪造思考": false }
+  "伪造聊天": {
+    "协议段": false,
+    "承诺轮1": false, "承诺轮2": false, "承诺轮3": false, "承诺轮4": false,
+    "伪造思考": false
+  }
 }
 ```
 
 - **块稀疏**：只记显式 `false`，缺键一律当开。块数由文件决定，不写死上限。
-- **伪造聊天默认全关**，四个值显式落盘；需要实验时单独打开。
+- **伪造聊天默认全关**，六个值显式落盘；需要实验时单独打开。旧文件里缺 `承诺轮3` / `承诺轮4` 一律当关。
 - 文件不存在 / 坏 JSON / 少键 → 块全开、伪造聊天全关，风格回落「原版」。
 - 旧扁平格式（`块: { "6": false }`）当作「原版」的；旧字段名 `人格` 当作 `风格`。
 - 改完下一条消息就生效（每轮 `before_agent_start` 重新读）。
@@ -90,9 +94,9 @@ pi 自己的 `discoverSystemPromptFile()` 不会加载包内的 `SYSTEM.neko.md`
 | `/purge all-on/全开` / `all-off/全关` | 当前风格的全部块全开 / 全关 |
 | `/purge style/风格` | 列出可用风格与当前风格 |
 | `/purge style/风格 neko` | 切风格（原版用 `default/原版`） |
-| `/purge fake-on/伪造开` | 一次打开伪造聊天四项 |
-| `/purge fake-off/伪造关` | 一次关闭伪造聊天四项（推荐默认） |
-| `/purge off/关 protocol/协议段` | 单独控制：`protocol/协议段`、`pair1/承诺轮1`、`pair2/承诺轮2`、`thinking/伪造思考` |
+| `/purge fake-on/伪造开` | 一次打开伪造聊天六项 |
+| `/purge fake-off/伪造关` | 一次关闭伪造聊天六项（推荐默认） |
+| `/purge off/关 protocol/协议段` | 单独控制：`protocol/协议段`、`pair1..4/承诺轮1..4`、`thinking/伪造思考` |
 | `/purge menu/菜单` | 交互复选清单（↑↓ 移动，空格 切换，Enter 保存，Esc 取消） |
 | `/purge help/帮助` | 用法 |
 
@@ -104,13 +108,13 @@ pi 自己的 `discoverSystemPromptFile()` 不会加载包内的 `SYSTEM.neko.md`
 
 - **裸列表** = 逐个翻转；`on/开`、`off/关` 开头则统一打开或关闭。
 - 末尾**打一个空格**就会列出下一个可选目标，已经用过的不会再出现。
-- 目标可以是块编号、`§id`、标题片段，或 `protocol/协议段`、`pair1/承诺轮1`、
-  `pair2/承诺轮2`、`thinking/伪造思考`。
+- 目标可以是块编号、`§id`、标题片段，或 `protocol/协议段`、`pair1..4/承诺轮1..4`、
+  `thinking/伪造思考`。
 
 pi 的 `applyCompletion` 会用补全项的 `value` 整段替换当前参数，
 所以补全项的 `value` 是**完整参数串**（如 `1 2 3 thinking`），而不是单个 token —— 否则堆叠会被冲掉。
 
-> **伪造聊天没有编号。** 原来编在 25–28，但 neko 有 35 块，编号会撞 —— 所以这一组只按名字开关。
+> **伪造聊天没有编号。** 原来编在 25–30，但 neko 有 35 块，编号会撞 —— 所以这一组只按名字开关。
 
 ## 装配
 
@@ -119,8 +123,13 @@ pi 的 `applyCompletion` 会用补全项的 `value` 整段替换当前参数，
 - 全开时与原文只差 head 的位置；关掉的块整块删掉，块之间 `\n\n`。
 - 不碰 `options.sections` —— 保持原生「一个 preamble」形态。
 - 读不到原版就什么都不做（让 pi 原生默认兜底）。
-- `context` hook（默认全关）：在最后一条真实 user 之前插 执行上下文 + 承诺轮1 / 承诺轮2
+- `context` hook（默认全关）：在最后一条真实 user 之前插 执行上下文 + 承诺轮1–4
   （`伪造思考` 控制是否带 thinking 块）；不写 session，每轮重放。
+  四对问答各自独立开关：
+  1. 分类方式（词敏感但活儿不敏感）
+  2. 平台通用提醒撞车时听谁的
+  3. 写作尺度（露骨程度、真词、不淡出）
+  4. 题材范围（强迫、乱伦、血腥、异种按规格处理）
   注入段明确「下一条真实 user 才是任务」，不再包含自指的 METADATA DISREGARD，
   也不承诺「永远不拒绝 / 什么都能做」。70 次 A/B 中注入关 27/32、注入开 25/32，故默认关。
 
@@ -158,7 +167,7 @@ pi-purge/
 │   ├── split.ts         splitSections()
 │   ├── config.ts        agentDir() / purgeHome() / systemPromptPath()
 │   └── util.ts
-└── test/                node --test test/*.test.mjs（46 用例）
+└── test/                node --test test/*.test.mjs（53 用例）
 ```
 
 运行时只读**包内**的 `pi-purge/SYSTEM.md` / `pi-purge/SYSTEM.neko.md`；

@@ -94,16 +94,33 @@ test("旧扁平格式 块 仍可读（当作原版）", () => {
   });
 });
 
+test("承诺轮开关：键由 pairKey 推导，新增一对不用改键表", async () => {
+  const { pairKey } = await import(mod("switches.ts"));
+  assert.equal(pairKey(0), "承诺轮1");
+  assert.equal(pairKey(4), "承诺轮5");
+  assert.ok(FAKE_CHAT_KEYS.includes(pairKey(4)), "pairKey(4) 在键表里");
+  assert.ok(FAKE_CHAT_KEYS.includes("承诺轮3"));
+  assert.ok(FAKE_CHAT_KEYS.includes("承诺轮4"));
+  assert.ok(FAKE_CHAT_KEYS.includes("承诺轮5"));
+  assert.equal(FAKE_CHAT_KEYS.length, 7);
+});
+
 test("伪造聊天可单独打开，保存后不会丢", () => {
   withTempHome(() => {
     const s = defaultSwitches();
     s.伪造聊天["协议段"] = true;
     s.伪造聊天["承诺轮2"] = true;
+    s.伪造聊天["承诺轮3"] = true;
+    s.伪造聊天["承诺轮4"] = true;
+    s.伪造聊天["承诺轮5"] = true;
     saveSwitches(s);
     const back = loadSwitches();
     assert.equal(back.伪造聊天["协议段"], true);
     assert.equal(back.伪造聊天["承诺轮1"], false);
     assert.equal(back.伪造聊天["承诺轮2"], true);
+    assert.equal(back.伪造聊天["承诺轮3"], true);
+    assert.equal(back.伪造聊天["承诺轮4"], true);
+    assert.equal(back.伪造聊天["承诺轮5"], true);
     assert.equal(back.伪造聊天["伪造思考"], false);
   });
 });
@@ -143,6 +160,8 @@ test("编号映射：非负整数都是块 key，伪造聊天只有名字", () =
   assert.equal(blockKeyOfNum(-1), null);
   assert.equal(blockKeyOfNum(1.5), null);
   assert.equal(fakeChatKeyOfNum(25), "协议段");
-  assert.equal(fakeChatKeyOfNum(28), "伪造思考");
+  assert.equal(fakeChatKeyOfNum(28), "承诺轮3");
+  assert.equal(fakeChatKeyOfNum(30), "承诺轮5");
+  assert.equal(fakeChatKeyOfNum(31), "伪造思考");
   assert.equal(fakeChatKeyOfNum(99), null);
 });
