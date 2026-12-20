@@ -14,39 +14,43 @@ export type SysBlock = {
   chars: number;
 };
 
-/** "§6  CAPABILITIES — THE CONTRACT" → "§6 CAPABILITIES — THE CONTRACT" */
+/** 块标题：取块的第一行，把连续空白压成一个空格。 */
 function headingOf(text: string): string {
-  const first = text.split("\n", 1)[0] ?? "";
-  return first.replace(/\s+/g, " ").trim();
+  const firstLine = text.split("\n", 1)[0] ?? "";
+  return firstLine.replace(/\s+/g, " ").trim();
 }
 
 /** 把整份提示词切成块（0=head，1..N=§ 块，按文件顺序）。块数由文件决定。 */
 export function splitSystem(text: string): SysBlock[] {
   const blocks: Block[] = splitSections(text);
-  return blocks.map((b, i) => ({
-    num: i,
-    id: b.id,
-    title: b.id === "head" ? "开头那句（放最尾）" : headingOf(b.text),
-    text: b.text,
-    chars: b.text.length,
+  return blocks.map((block, index) => ({
+    num: index,
+    id: block.id,
+    title: block.id === "head" ? "开头那句（放最尾）" : headingOf(block.text),
+    text: block.text,
+    chars: block.text.length,
   }));
 }
 
 /** 按开关拼回整段：1..N 原序在前，0 号（head）放最尾；关掉的块整块删掉。 */
 export function assemble(blocks: SysBlock[], on: (num: number) => boolean): string {
   const parts: string[] = [];
-  for (const b of blocks) {
-    if (b.num === 0) continue;
-    if (on(b.num)) parts.push(b.text);
+  for (const block of blocks) {
+    if (block.num !== 0 && on(block.num)) {
+      parts.push(block.text);
+    }
   }
-  const head = blocks.find((b) => b.num === 0);
-  if (head && on(0)) parts.push(head.text);
+
+  const head = blockByNum(blocks, 0);
+  if (head && on(0)) {
+    parts.push(head.text);
+  }
   return parts.join("\n\n");
 }
 
 /** 编号 → 块（找不到返回 undefined）。 */
 export function blockByNum(blocks: SysBlock[], num: number): SysBlock | undefined {
-  return blocks.find((b) => b.num === num);
+  return blocks.find((block) => block.num === num);
 }
 
 /** 读某个风格的块；文件不在 / 读不了返回空数组。 */
@@ -68,6 +72,8 @@ export function activeStyleBlocks(style: Style): {
   fellBack: boolean;
 } {
   const blocks = loadStyleBlocks(style);
-  if (blocks.length > 0 || style === "原版") return { blocks, style, fellBack: false };
+  if (blocks.length > 0 || style === "原版") {
+    return { blocks, style, fellBack: false };
+  }
   return { blocks: loadStyleBlocks("原版"), style: "原版", fellBack: true };
 }
