@@ -14,8 +14,8 @@ import {
   type TuiMouseEvent,
   type TuiMouseEventResult,
 } from "@earendil-works/pi-tui";
+import { activeStyleBlocks } from "./blocks.ts";
 import {
-  blocksOf,
   buildRows,
   clampCursor,
   cycleStyle,
@@ -64,7 +64,12 @@ export async function openPanel(ctx: ExtensionContext, original: Switches): Prom
       // ---- 状态 ----
       const draft = newDraft(original);
       const input = new Input({ prompt: "过滤：" });
-      let rows: PanelRow[] = buildRows(draft);
+
+      // 块和它们实际所属的风格。每次重建都重读一次提示词文件。
+      // style 可能和 draft.风格 不同：风格文件不在时回落到原版，
+      // 这时行来自原版，块开关也必须按原版分区读写。
+      let active = activeStyleBlocks(draft.风格);
+      let rows: PanelRow[] = buildRows(draft, "", active.blocks);
       let cursor = 0;
       let scroll = 0;
       let filtering = false;
@@ -98,7 +103,8 @@ export async function openPanel(ctx: ExtensionContext, original: Switches): Prom
 
       /** 草稿或过滤词变了之后：重建行，把光标夹回合法位置，再保证它在视口里。 */
       function rebuild(): void {
-        rows = buildRows(draft, input.getValue());
+        active = activeStyleBlocks(draft.风格);
+        rows = buildRows(draft, input.getValue(), active.blocks);
         cursor = clampCursor(rows, cursor);
         scroll = scrollToKeepVisible(scroll, cursor, rows.length, viewportHeight());
       }
@@ -172,7 +178,7 @@ export async function openPanel(ctx: ExtensionContext, original: Switches): Prom
 
         // 勾选当前行。
         if (matchesKey(data, Key.space)) {
-          toggleRow(draft, rows[cursor]);
+          toggleRow(draft, rows[cursor], active.style);
           rebuild();
           refresh();
           return;
@@ -273,7 +279,7 @@ export async function openPanel(ctx: ExtensionContext, original: Switches): Prom
           const clicked = rows[rowIndex];
           moveTo(rowIndex);
           if (isTogglable(clicked)) {
-            toggleRow(draft, clicked);
+            toggleRow(draft, clicked, active.style);
           }
           rebuild();
           refresh();
@@ -292,7 +298,7 @@ export async function openPanel(ctx: ExtensionContext, original: Switches): Prom
 
         if (row.kind === "style") {
           const body = `${cursorMark}风格  ◀ ${draft.风格} ▶`;
-          const count = `${blocksOf(draft).length} 块`;
+          const count = `${active.blocks.length} 块`;
           // 中文占两格，补白要按可见宽度算，不能用 .length。
           const pad = Math.max(1, width - visibleWidth(body) - visibleWidth(count));
           return theme.fg(color, body) + " ".repeat(pad) + theme.fg("dim", count);
@@ -302,7 +308,7 @@ export async function openPanel(ctx: ExtensionContext, original: Switches): Prom
           return theme.fg("dim", `  ── ${row.label} ──`);
         }
 
-        const box = isRowOn(draft, row) ? "[x]" : "[ ]";
+        const box = isRowOn(draft, row, active.style) ? "[x]" : "[ ]";
         let num = "  ";
         if (row.kind === "block") {
           num = String(row.num).padStart(2, " ");
@@ -331,7 +337,12 @@ export async function openPanel(ctx: ExtensionContext, original: Switches): Prom
           mapping.push(rowIndex);
         }
 
-        push(theme.fg("accent", `pi-purge 开关板 · 风格：${draft.风格}`), -1);
+        // 风格文件不在时如实说：面板上摆的是原版的块，开关也按原版走。
+        let title = `pi-purge 开关板 · 风格：${draft.风格}`;
+        if (active.fellBack) {
+          title += `（${draft.风格} 文件不在，改用${active.style}）`;
+        }
+        push(theme.fg("accent", title), -1);
         push(theme.fg("dim", "─".repeat(w)), -1);
 
         const height = viewportHeight();
@@ -351,7 +362,7 @@ export async function openPanel(ctx: ExtensionContext, original: Switches): Prom
           }
         }
 
-        const stats = summarize(draft, rows);
+        const stats = summarize(draft, rows, active.style);
         push(theme.fg("dim", `开 ${stats.on} / 关 ${stats.off} · 合计 ${stats.chars} 字`), -1);
         for (const hint of HINTS) {
           push(theme.fg("dim", hint), -1);

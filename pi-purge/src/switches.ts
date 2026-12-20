@@ -161,14 +161,20 @@ export function saveSwitches(switches: Switches): void {
   atomicWrite(switchPath(), `${JSON.stringify(payload, null, 2)}\n`);
 }
 
-/** 当前风格下某个块是否开。块数由文件决定，不写死上限。 */
-export function isBlockOn(switches: Switches, num: number): boolean {
-  return switches.块[switches.风格]?.[String(num)] !== false;
+/**
+ * 某个风格下某个块是否开。块数由文件决定，不写死上限。
+ *
+ * style 不传时用 switches.风格（用户选的那个）。
+ * 风格文件不在、实际回落成另一套提示词时，调用方要把「实际生效的风格」传进来，
+ * 否则会拿另一个风格的开关去套这套提示词的块。
+ */
+export function isBlockOn(switches: Switches, num: number, style: Style = switches.风格): boolean {
+  return switches.块[style]?.[String(num)] !== false;
 }
 
-/** 当前风格下设置某个块。 */
-export function setBlock(switches: Switches, num: number, value: boolean): void {
-  const map = (switches.块[switches.风格] ??= {});
+/** 某个风格下设置某个块。style 的含义同 isBlockOn。 */
+export function setBlock(switches: Switches, num: number, value: boolean, style: Style = switches.风格): void {
+  const map = (switches.块[style] ??= {});
   if (value) {
     delete map[String(num)];
   } else {

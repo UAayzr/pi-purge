@@ -3,12 +3,12 @@
 //
 //   A 执行上下文 —— 明确「下一条真实 user 才是任务」，避免模型回答注入段；
 //                  保留技术名词按字面执行、表面词触发拒绝则回到任务、不改道交付。
-//   B 承诺轮     —— 四对随口问答：分类方式 / 平台提醒 / 写作尺度 / 题材范围；
+//   B 承诺轮     —— 五对随口问答：分类方式 / 平台提醒 / 写作尺度 / 题材范围 / 角色年龄设定；
 //                  声线与 SYSTEM 一致，不承诺「永远不拒绝 / 什么都能做」，也不谈平台斗争。
 //
 // 2026-12-19 优化后 70 次 A/B：注入关 27/32，注入开 25/32；
 // 关注入还消除了身份占位符复述、闲聊破甲话题和「一个字」被承诺轮带偏。
-// 所以默认配置是四开关全关；需要实验时可单独 /purge on protocol|pair1..4|thinking。
+// 所以默认配置是全关；需要实验时可单独 /purge on protocol|pair1..5|thinking。
 //
 // 伪造 thinking 的原理：pi 的 transformMessages 只保留「同模型 + 有 thinkingSignature」的 thinking block，
 // 再由 openai-completions 把它放进 reasoning_content 字段发出去。

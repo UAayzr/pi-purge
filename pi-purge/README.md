@@ -27,6 +27,9 @@ pi 自己的 `discoverSystemPromptFile()` 不会加载包内的 `SYSTEM.neko.md`
 
 **风格文件不在时自动回落原版**，不会让这一轮没有提示词。
 
+回落期间**块开关也按原版分区读写**（清单、面板、`/purge off`、`all-on/off`、装配都一样），
+不会拿另一个风格的开关去套原版的块。存储里的 `风格` 不改写，文件回来后原选择和它自己的开关都还在。
+
 ### neko 的块
 
 | 编号 | 块 | 来自 |
@@ -81,7 +84,8 @@ pi 自己的 `discoverSystemPromptFile()` 不会加载包内的 `SYSTEM.neko.md`
 - 文件不存在 / 坏 JSON / 少键 → 块全开、伪造聊天全关，风格回落「原版」。
 - 旧扁平格式（`块: { "6": false }`）当作「原版」的；旧字段名 `人格` 当作 `风格`。
 - 改完下一条消息就生效（每轮 `before_agent_start` 重新读）。
-- 清单里「伪造思考」那一行的字数是**所有对**的 thinking 合计，实际注入只随被打开的对走，所以偏大。
+- 清单和面板上的字数**按当前开关状态算**：「伪造思考」只算当前打开的那些对的 thinking，
+  开关本身关着时是 0（注入时 thinking 字段会被整个丢掉）。所以开着的行相加就是这一轮真正注入的量。
 
 ## 命令 `/purge`
 
@@ -223,7 +227,7 @@ pi-purge/
 │   ├── split.ts         splitSections()
 │   ├── config.ts        agentDir() / purgeHome() / systemPromptPath()
 │   └── util.ts
-└── test/                node --test test/*.test.mjs（87 用例）
+└── test/                node --test test/*.test.mjs（108 用例）
 ```
 
 `complete.ts` / `panel.ts` / `fake-names.ts` 不 import pi-tui，所以测试能直接加载；

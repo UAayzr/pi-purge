@@ -11,7 +11,6 @@ const src = path.join(here, "..", "src");
 const mod = (name) => pathToFileURL(path.join(src, name)).href;
 
 const {
-  blocksOf,
   buildRows,
   clampCursor,
   countChanges,
@@ -27,6 +26,8 @@ const {
   summarize,
   toggleRow,
 } = await import(mod("panel.ts"));
+const { activeStyleBlocks } = await import(mod("blocks.ts"));
+const { fakeChatSizes } = await import(mod("fake-names.ts"));
 const { defaultSwitches, loadSwitches, saveSwitches, switchPath, STYLES, FAKE_CHAT_KEYS } = await import(
   mod("switches.ts")
 );
@@ -44,8 +45,35 @@ function withTempHome(fn) {
   }
 }
 
+/** 让 promptDir() 指到指定目录（config.ts 每次调用都读 env）。 */
+function withPromptDir(dir, fn) {
+  const prev = process.env.PI_PURGE_PROMPT_DIR;
+  process.env.PI_PURGE_PROMPT_DIR = dir;
+  try {
+    fn();
+  } finally {
+    if (prev === undefined) delete process.env.PI_PURGE_PROMPT_DIR;
+    else process.env.PI_PURGE_PROMPT_DIR = prev;
+  }
+}
+
+/** 临时提示词目录：只有原版，没有 neko —— 用来测风格文件缺失时的回落。 */
+function withOnlyOrigPrompt(fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "purge-only-orig-"));
+  fs.writeFileSync(path.join(dir, "SYSTEM.md"), "head\n\n§0  A\nbody\n\n§1  B\nbody\n", "utf8");
+  try {
+    withPromptDir(dir, fn);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** 这批行实际来自哪个风格。风格文件在时就是 sw.风格；不在时是回落后的那个。 */
+const styleOf = (sw) => activeStyleBlocks(sw.风格).style;
+
 const firstBlockRow = (rows) => rows.find((row) => row.kind === "block");
 const fakeRowsOf = (rows) => rows.filter((row) => row.kind === "fake");
+const blockRowsOf = (rows) => rows.filter((row) => row.kind === "block");
 
 test("newDraft 是两层深拷贝：改草稿不碰原配置", () => {
   const original = defaultSwitches();
@@ -63,15 +91,16 @@ test("newDraft 是两层深拷贝：改草稿不碰原配置", () => {
 });
 
 test("buildRows：风格行 + 两个分组标题 + 块 + 伪造聊天", () => {
-  const rows = buildRows(defaultSwitches());
-  const blocks = blocksOf(defaultSwitches());
+  const sw = defaultSwitches();
+  const rows = buildRows(sw);
+  const blocks = activeStyleBlocks(sw.风格).blocks;
 
   assert.equal(rows[0].kind, "style");
   assert.equal(rows[1].kind, "group");
   assert.equal(rows[1].label, "提示词块");
   assert.equal(rows.filter((row) => row.kind === "group").length, 2);
 
-  const blockRows = rows.filter((row) => row.kind === "block");
+  const blockRows = blockRowsOf(rows);
   assert.equal(blockRows.length, blocks.length, "每个块一行");
   assert.deepEqual(
     blockRows.map((row) => row.num),
@@ -115,27 +144,28 @@ test("过滤：按标题 / 编号 / §id 命中，大小写不敏感，风格行
 
 test("isTogglable / toggleRow：只有块行和伪造行能勾", () => {
   const draft = defaultSwitches();
+  const style = styleOf(draft);
   const rows = buildRows(draft);
 
   assert.equal(isTogglable(rows[0]), false, "风格行不能勾");
   assert.equal(isTogglable(rows[1]), false, "分组标题不能勾");
 
   const block = firstBlockRow(rows);
-  assert.equal(isRowOn(draft, block), true, "块默认开");
-  toggleRow(draft, block);
-  assert.equal(isRowOn(draft, block), false);
-  toggleRow(draft, block);
-  assert.equal(isRowOn(draft, block), true);
+  assert.equal(isRowOn(draft, block, style), true, "块默认开");
+  toggleRow(draft, block, style);
+  assert.equal(isRowOn(draft, block, style), false);
+  toggleRow(draft, block, style);
+  assert.equal(isRowOn(draft, block, style), true);
 
   const fake = fakeRowsOf(rows)[0];
-  assert.equal(isRowOn(draft, fake), false, "伪造聊天默认关");
-  toggleRow(draft, fake);
-  assert.equal(isRowOn(draft, fake), true);
+  assert.equal(isRowOn(draft, fake, style), false, "伪造聊天默认关");
+  toggleRow(draft, fake, style);
+  assert.equal(isRowOn(draft, fake, style), true);
 
   // 不可勾选的行翻转是空操作。
   const before = JSON.stringify(draft);
-  toggleRow(draft, rows[0]);
-  toggleRow(draft, rows[1]);
+  toggleRow(draft, rows[0], style);
+  toggleRow(draft, rows[1], style);
   assert.equal(JSON.stringify(draft), before);
 });
 
@@ -146,9 +176,10 @@ test("setAllBlocks 只动当前风格的块；flipFakeChat 整组翻转", () => 
   assert.equal(draft.风格, "neko");
 
   setAllBlocks(draft, false);
-  const nekoBlocks = blocksOf(draft);
-  for (const block of nekoBlocks) {
-    assert.equal(isRowOn(draft, { kind: "block", num: block.num, id: block.id, label: block.title, chars: 0 }), false);
+  const style = styleOf(draft);
+  for (const block of activeStyleBlocks(draft.风格).blocks) {
+    const row = { kind: "block", num: block.num, id: block.id, label: block.title, chars: 0 };
+    assert.equal(isRowOn(draft, row, style), false);
   }
   assert.deepEqual(draft.块["原版"], undefined, "另一套风格的块没被碰");
 
@@ -164,20 +195,20 @@ test("cycleStyle：环绕、只产出 STYLES 成员、另一套草稿不丢", ()
 
   cycleStyle(draft, 1);
   assert.equal(draft.风格, "neko");
-  const nekoCount = buildRows(draft).filter((row) => row.kind === "block").length;
+  const nekoCount = blockRowsOf(buildRows(draft)).length;
 
   // 在 neko 下关一块，切回原版再切回来，这块还是关的。
   const target = firstBlockRow(buildRows(draft));
-  toggleRow(draft, target);
+  toggleRow(draft, target, "neko");
   cycleStyle(draft, 1);
   assert.equal(draft.风格, "原版", "neko 之后再往后环绕回原版");
-  assert.equal(buildRows(draft).filter((row) => row.kind === "block").length < nekoCount, true);
+  assert.equal(blockRowsOf(buildRows(draft)).length < nekoCount, true);
 
   cycleStyle(draft, -1);
   assert.equal(draft.风格, "neko");
   const back = firstBlockRow(buildRows(draft));
   assert.equal(back.num, target.num);
-  assert.equal(isRowOn(draft, back), false, "切回来之后那一块还是关的");
+  assert.equal(isRowOn(draft, back, "neko"), false, "切回来之后那一块还是关的");
 
   for (let i = 0; i < 5; i += 1) {
     cycleStyle(draft, 1);
@@ -191,25 +222,26 @@ test("countChanges：风格、伪造聊天、块逐项计", () => {
   assert.equal(countChanges(original, same), 0, "没改动就是 0");
 
   const one = newDraft(original);
-  toggleRow(one, firstBlockRow(buildRows(one)));
+  toggleRow(one, firstBlockRow(buildRows(one)), styleOf(one));
   assert.equal(countChanges(original, one), 1);
 
   const two = newDraft(original);
   cycleStyle(two, 1);
-  toggleRow(two, fakeRowsOf(buildRows(two))[0]);
+  toggleRow(two, fakeRowsOf(buildRows(two))[0], styleOf(two));
   assert.equal(countChanges(original, two), 2, "风格算一项 + 伪造一项");
 
   const three = newDraft(original);
   setAllBlocks(three, false);
-  assert.equal(countChanges(original, three), blocksOf(three).length);
+  assert.equal(countChanges(original, three), activeStyleBlocks(three.风格).blocks.length);
 });
 
 test("saveSwitches(draft) 往返：草稿决定落盘内容", () => {
   withTempHome(() => {
     const original = defaultSwitches();
     const draft = newDraft(original);
-    toggleRow(draft, firstBlockRow(buildRows(draft)));
-    toggleRow(draft, fakeRowsOf(buildRows(draft))[2]);
+    const style = styleOf(draft);
+    toggleRow(draft, firstBlockRow(buildRows(draft)), style);
+    toggleRow(draft, fakeRowsOf(buildRows(draft))[2], style);
     cycleStyle(draft, 1);
 
     assert.equal(fs.existsSync(switchPath()), false, "落盘前没有文件");
@@ -225,18 +257,69 @@ test("saveSwitches(draft) 往返：草稿决定落盘内容", () => {
 
 test("summarize：只数可勾选的行，字数只算开着的", () => {
   const draft = defaultSwitches();
+  const style = styleOf(draft);
   const rows = buildRows(draft);
-  const all = summarize(draft, rows);
-  assert.equal(all.on, blocksOf(draft).length);
+  const all = summarize(draft, rows, style);
+  assert.equal(all.on, activeStyleBlocks(draft.风格).blocks.length);
   assert.equal(all.off, FAKE_CHAT_KEYS.length);
   assert.ok(all.chars > 0);
 
   const block = firstBlockRow(rows);
-  toggleRow(draft, block);
-  const after = summarize(draft, rows);
+  toggleRow(draft, block, style);
+  const after = summarize(draft, rows, style);
   assert.equal(after.on, all.on - 1);
   assert.equal(after.off, all.off + 1);
   assert.equal(after.chars, all.chars - block.chars);
+});
+
+test("底栏合计 = 实际注入量：协议段 + 承诺轮1 + 伪造思考 = 754 字", () => {
+  const draft = defaultSwitches();
+  draft.伪造聊天["协议段"] = true;
+  draft.伪造聊天["承诺轮1"] = true;
+  draft.伪造聊天["伪造思考"] = true;
+
+  const rows = buildRows(draft);
+  const sizes = fakeChatSizes(draft.伪造聊天);
+  assert.equal(sizes["协议段"], 338);
+  assert.equal(sizes["承诺轮1"], 124);
+  assert.equal(sizes["伪造思考"], 292, "只有承诺轮1 开着，所以只算它的 thinking");
+  assert.equal(fakeChatSizes(defaultSwitches().伪造聊天)["伪造思考"], 0, "没开伪造思考时不发 thinking");
+
+  const stats = summarize(draft, rows, "原版");
+  const blockChars = blockRowsOf(rows).reduce((sum, row) => sum + row.chars, 0);
+  assert.equal(stats.chars - blockChars, 754, "开着的伪造项合计 338 + 124 + 292");
+});
+
+test("风格文件不在：行来自原版，开关也写原版分区，存储的风格不改写", () => {
+  withOnlyOrigPrompt(() => {
+    const draft = defaultSwitches();
+    draft.风格 = "neko";
+
+    const active = activeStyleBlocks(draft.风格);
+    assert.equal(active.style, "原版", "回落到原版");
+    assert.equal(active.fellBack, true);
+
+    const rows = buildRows(draft, "", active.blocks);
+    assert.deepEqual(
+      blockRowsOf(rows).map((row) => row.num),
+      [0, 1, 2],
+      "行来自原版的 3 个块",
+    );
+
+    // 勾一条：必须写进原版分区，不能写进 neko 分区。
+    const first = firstBlockRow(rows);
+    toggleRow(draft, first, active.style);
+    assert.deepEqual(draft.块, { 原版: { "0": false } });
+    assert.equal(draft.块["neko"], undefined, "neko 分区没被碰");
+    assert.equal(draft.风格, "neko", "存储的风格不改写，文件回来后原选择仍生效");
+    assert.equal(isRowOn(draft, first, active.style), false);
+
+    // 批量同理。
+    const fresh = defaultSwitches();
+    fresh.风格 = "neko";
+    setAllBlocks(fresh, false);
+    assert.deepEqual(fresh.块, { 原版: { "0": false, "1": false, "2": false } });
+  });
 });
 
 test("moveCursor：跳过分组标题、按步数走、环绕", () => {

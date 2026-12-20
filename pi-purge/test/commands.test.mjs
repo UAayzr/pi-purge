@@ -61,6 +61,24 @@ async function run(args, mode = "print") {
   return notes.join("\n");
 }
 
+/**
+ * 临时提示词目录：只有原版，没有 neko —— 用来测风格文件缺失时的回落。
+ * 必须 await 回调：同步版会在回调第一个 await 之后就还原环境变量。
+ */
+async function withOnlyOrigPrompt(fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "purge-only-orig-"));
+  fs.writeFileSync(path.join(dir, "SYSTEM.md"), "head\n\n§0  A\nbody\n\n§1  B\nbody\n", "utf8");
+  const prev = process.env.PI_PURGE_PROMPT_DIR;
+  process.env.PI_PURGE_PROMPT_DIR = dir;
+  try {
+    await fn();
+  } finally {
+    if (prev === undefined) delete process.env.PI_PURGE_PROMPT_DIR;
+    else process.env.PI_PURGE_PROMPT_DIR = prev;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 const blockCount = loadStyleBlocks("原版").length;
 
 test("注册：命令名、描述、补全入口都在", () => {
@@ -219,5 +237,67 @@ test("getArgumentCompletions：跟着当前风格走", async () => {
     const neko = def.getArgumentCompletions("off ");
     assert.equal(neko.length, loadStyleBlocks("neko").length + FAKE_CHAT_KEYS.length);
     assert.ok(neko.some((item) => item.label.includes("§9a")), "neko 下补出的是 neko 的块");
+  });
+});
+
+test("neko 文件不在：清单显示原版的块和原版的开关状态", async () => {
+  await withTempHome(async () => {
+    await withOnlyOrigPrompt(async () => {
+      // 存储的风格是 neko，但 neko 文件不在；两套分区各关一个不同的块。
+      const sw = loadSwitches();
+      sw.风格 = "neko";
+      sw.块["原版"] = { "1": false };
+      sw.块["neko"] = { "2": false };
+      saveSwitches(sw);
+
+      const out = await run("list");
+      assert.match(out, /风格：原版（neko 文件不在，已回落原版）/, "如实说明回落");
+      assert.match(out, /^\s*0\s+\[开\]/m, "0 号开");
+      assert.match(out, /^\s*1\s+\[关\]/m, "1 号按原版分区是关的");
+      assert.match(out, /^\s*2\s+\[开\]/m, "2 号不该被 neko 分区的开关误关");
+      assert.equal(loadSwitches().风格, "neko", "存储的风格没被改写");
+    });
+  });
+});
+
+test("neko 文件不在：off / all-off 写原版分区，不碰 neko 分区", async () => {
+  await withTempHome(async () => {
+    await withOnlyOrigPrompt(async () => {
+      const sw = loadSwitches();
+      sw.风格 = "neko";
+      sw.块["neko"] = { "2": false };
+      saveSwitches(sw);
+
+      await run("off 1");
+      assert.deepEqual(loadSwitches().块["原版"], { "1": false }, "写进原版分区");
+      assert.deepEqual(loadSwitches().块["neko"], { "2": false }, "neko 分区原样");
+
+      const out = await run("all-off");
+      assert.match(out, /风格「原版」全部 3 块 → \[关\]/, "回执说的是实际生效的风格");
+      assert.deepEqual(loadSwitches().块["原版"], { "0": false, "1": false, "2": false });
+      assert.deepEqual(loadSwitches().块["neko"], { "2": false }, "neko 分区仍然原样");
+      assert.equal(loadSwitches().风格, "neko");
+    });
+  });
+});
+
+test("neko 文件不在：style 仍然只提示文件不在，不改风格", async () => {
+  await withTempHome(async () => {
+    await withOnlyOrigPrompt(async () => {
+      const out = await run("style neko");
+      assert.match(out, /风格 → neko，但 .*SYSTEM\.neko\.md 不存在，会回落原版/);
+      assert.equal(loadSwitches().风格, "neko");
+    });
+  });
+});
+
+test("清单字数按当前开关状态：伪造思考关着时是 0", async () => {
+  await withTempHome(async () => {
+    const off = await run("list");
+    assert.match(off, /\[关\]\s+0\s+伪造思考/, "没有对打开、伪造思考也关着 → 0 字");
+
+    await run("fake-on");
+    const on = await run("list");
+    assert.match(on, /\[开\]\s+1201\s+伪造思考/, "五对全开 + 伪造思考 → 1201 字");
   });
 });

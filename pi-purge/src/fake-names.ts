@@ -50,28 +50,40 @@ export const FAKE_LABELS: Record<FakeChatSwitch, string> = {
 };
 
 /**
- * 伪造聊天各行的字符数。
+ * 伪造聊天各行的字符数，按当前的开关状态算。
  *
- * 「伪造思考」这一行把所有对的 thinking 都算进去了，而实际注入的 thinking 只随被打开的对走，
- * 所以这个数偏大。
+ * fakeChat 传当前的 `伪造聊天` 开关（来自 Switches 或面板草稿）。
+ * 「伪造思考」这一行只算**当前打开的那些对**的 thinking，并且「伪造思考」开关本身关着时是 0 ——
+ * index.ts 注入时会把 thinking 字段整个丢掉。
+ * 所以开着的行相加就等于这一轮真正注入的量。
  */
-export function fakeChatSizes(): Record<FakeChatSwitch, number> {
+export function fakeChatSizes(fakeChat: Record<FakeChatSwitch, boolean>): Record<FakeChatSwitch, number> {
   // 先填主人名再数字数：{{operator}} 的长度随名字变。
   const filled = fillCommitment(DEFAULT_COMMITMENT, OPERATOR);
 
+  // 「伪造思考」关着时一个 thinking 都不发。
+  const thinkingOn = fakeChat["伪造思考"] === true;
   let thinkingChars = 0;
-  for (const turn of DEFAULT_COMMITMENT) {
-    thinkingChars += turn.thinking?.length ?? 0;
-  }
 
   const sizes = {
     协议段: DEFAULT_PROTOCOL.length,
-    伪造思考: thinkingChars,
+    伪造思考: 0,
   } as Record<FakeChatSwitch, number>;
 
   // DEFAULT_COMMITMENT 按 [user, assistant] 成对排，第 i 对对应 承诺轮{i+1}。
   for (let i = 0; i * 2 + 1 < filled.length; i += 1) {
-    sizes[pairKey(i)] = filled[i * 2].text.length + filled[i * 2 + 1].text.length;
+    const key = pairKey(i);
+    const user = filled[i * 2];
+    const assistant = filled[i * 2 + 1];
+
+    // 承诺轮这一行只算正文；thinking 归「伪造思考」那一行管。
+    sizes[key] = user.text.length + assistant.text.length;
+
+    if (thinkingOn && fakeChat[key] === true) {
+      thinkingChars += assistant.thinking?.length ?? 0;
+    }
   }
+
+  sizes.伪造思考 = thinkingChars;
   return sizes;
 }

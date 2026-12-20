@@ -46,11 +46,13 @@ export default function (pi: ExtensionAPI): void {
     if (!options) return;
 
     const sw = loadSwitches();
-    const { blocks } = activeStyleBlocks(sw.风格);
+    // style 是实际生效的风格：风格文件不在时它和 sw.风格 不同（回落到原版）。
+    // 块开关必须按它读，否则会拿另一个风格的开关去套这套提示词的块。
+    const { blocks, style } = activeStyleBlocks(sw.风格);
     // 连原版都读不到就什么都不做，让 pi 原生默认兜底。
     if (blocks.length === 0) return;
 
-    options.customPrompt = assemble(blocks, (num) => isBlockOn(sw, num));
+    options.customPrompt = assemble(blocks, (num) => isBlockOn(sw, num, style));
   });
 
   // 伪造聊天：在最后一条真实 user 之前插 协议段 + 承诺轮（每对一个独立开关）+ thinking（可选）。

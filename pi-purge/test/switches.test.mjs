@@ -69,6 +69,29 @@ test("块开关按风格分开", () => {
   });
 });
 
+test("显式指定风格：读写的是那个风格分区，不看 switches.风格", () => {
+  const s = defaultSwitches();
+  s.风格 = "原版";
+
+  // 显式写 neko 分区：原版分区不受影响。
+  setBlock(s, 6, false, "neko");
+  assert.deepEqual(s.块, { neko: { "6": false } });
+  assert.equal(isBlockOn(s, 6), true, "不传风格时读的是当前风格（原版）");
+  assert.equal(isBlockOn(s, 6, "neko"), false, "传 neko 才读到 neko 的开关");
+  assert.equal(isBlockOn(s, 6, "原版"), true);
+
+  // 显式读另一个风格的同一编号。
+  setBlock(s, 6, false, "原版");
+  assert.equal(isBlockOn(s, 6), false);
+  assert.equal(isBlockOn(s, 6, "neko"), false, "两边都关了");
+  assert.equal(isBlockOn(s, 7, "neko"), true, "别的编号不受影响");
+
+  // 打开时删键，指定风格同理。
+  setBlock(s, 6, true, "neko");
+  assert.deepEqual(s.块["neko"], {}, "neko 的 6 号键被删掉");
+  assert.equal(isBlockOn(s, 6, "neko"), true);
+});
+
 test("saveSwitches 只落盘显式 false（稀疏）", () => {
   withTempHome((dir) => {
     const s = defaultSwitches();

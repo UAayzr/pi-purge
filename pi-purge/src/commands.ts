@@ -78,15 +78,16 @@ function activeBlocks(sw: Switches): { blocks: SysBlock[]; style: Style; fellBac
 
 function listText(sw: Switches): string {
   const { blocks, style, fellBack } = activeBlocks(sw);
-  const sizes = fakeChatSizes();
+  const sizes = fakeChatSizes(sw.伪造聊天);
   const lines: string[] = [];
-  lines.push(`pi-purge 开关   风格：${style}${fellBack ? "（该风格文件不在，已回落原版）" : ""}`);
+  lines.push(`pi-purge 开关   风格：${style}${fellBack ? `（${sw.风格} 文件不在，已回落原版）` : ""}`);
   lines.push(`  ${switchPath()}`);
   let onCount = 0;
   let total = 0;
 
+  // 块开关按 style 读，也就是这批块实际所属的风格。
   for (const block of blocks) {
-    const on = isBlockOn(sw, block.num);
+    const on = isBlockOn(sw, block.num, style);
     total += 1;
     if (on) onCount += 1;
     const num = String(block.num).padStart(2, " ");
@@ -162,18 +163,18 @@ function resolveTarget(token: string, blocks: SysBlock[]): Target | null {
   return null;
 }
 
-/** 一个目标现在是开的还是关的。 */
-function getOn(sw: Switches, target: Target): boolean {
+/** 一个目标现在是开的还是关的。块按 style（实际生效的风格）读。 */
+function getOn(sw: Switches, target: Target, style: Style): boolean {
   if (target.kind === "block") {
-    return isBlockOn(sw, target.num);
+    return isBlockOn(sw, target.num, style);
   }
   return sw.伪造聊天[target.key] !== false;
 }
 
-/** 设置一个目标的开关。 */
-function setOn(sw: Switches, target: Target, value: boolean): void {
+/** 设置一个目标的开关。块写进 style 的分区。 */
+function setOn(sw: Switches, target: Target, value: boolean, style: Style): void {
   if (target.kind === "block") {
-    setBlock(sw, target.num, value);
+    setBlock(sw, target.num, value, style);
   } else {
     sw.伪造聊天[target.key] = value;
   }
@@ -212,12 +213,16 @@ function helpText(): string {
   ].join("\n");
 }
 
-/** 对一组目标执行同一个动作，返回中文回执。 */
+/**
+ * 对一组目标执行同一个动作，返回中文回执。
+ * blocks 和 style 来自 activeBlocks(sw)：目标要在「这批块」里找，块开关要写进 style 的分区。
+ */
 function applyTargets(
   sw: Switches,
   mode: "on" | "off" | "toggle",
   tokens: string[],
   blocks: SysBlock[],
+  style: Style,
 ): string {
   const changed: string[] = [];
   const unknown: string[] = [];
@@ -232,9 +237,9 @@ function applyTargets(
 
     let value = mode === "on";
     if (mode === "toggle") {
-      value = !getOn(sw, target);
+      value = !getOn(sw, target, style);
     }
-    setOn(sw, target, value);
+    setOn(sw, target, value, style);
     changed.push(`  ${nameOf(target, blocks)} → ${value ? "[开]" : "[关]"}`);
   }
 
@@ -306,7 +311,8 @@ async function openPanelAndSave(ctx: ExtensionContext, original: Switches): Prom
 /** 按子命令分发，返回要显示的中文回执。 */
 async function runSubcommand(sub: Sub | undefined, args: string[], ctx: ExtensionContext): Promise<string> {
   const sw = loadSwitches();
-  const { blocks } = activeBlocks(sw);
+  // style 是这批块实际所属的风格：风格文件不在时它和 sw.风格 不同，块开关按它读写。
+  const { blocks, style } = activeBlocks(sw);
 
   // 裸命令且没参数：TUI 下开开关板，其余模式（rpc / json / print）回落文本清单。
   if (!sub && args.length === 0) {
@@ -318,11 +324,11 @@ async function runSubcommand(sub: Sub | undefined, args: string[], ctx: Extensio
 
   // 裸目标列表：/purge 1 2 3 thinking → 逐个翻转。
   if (!sub) {
-    return applyTargets(sw, "toggle", args, blocks);
+    return applyTargets(sw, "toggle", args, blocks, style);
   }
 
   if (sub === "on" || sub === "off" || sub === "toggle") {
-    return applyTargets(sw, sub, args.slice(1), blocks);
+    return applyTargets(sw, sub, args.slice(1), blocks, style);
   }
 
   if (sub === "list") {
@@ -332,10 +338,10 @@ async function runSubcommand(sub: Sub | undefined, args: string[], ctx: Extensio
   if (sub === "all-on" || sub === "all-off") {
     const value = sub === "all-on";
     for (const block of blocks) {
-      setBlock(sw, block.num, value);
+      setBlock(sw, block.num, value, style);
     }
     saveSwitches(sw);
-    return `风格「${sw.风格}」全部 ${blocks.length} 块 → ${value ? "[开]" : "[关]"}`;
+    return `风格「${style}」全部 ${blocks.length} 块 → ${value ? "[开]" : "[关]"}`;
   }
 
   if (sub === "fake-on" || sub === "fake-off") {

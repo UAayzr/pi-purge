@@ -30,11 +30,6 @@ export type PanelRow =
   | { kind: "block"; num: number; id: string; label: string; chars: number }
   | { kind: "fake"; key: FakeChatSwitch; label: string; chars: number };
 
-/** 当前风格实际能用的块。风格文件不在时 activeStyleBlocks 会回落到原版。 */
-export function blocksOf(draft: Switches): SysBlock[] {
-  return activeStyleBlocks(draft.风格).blocks;
-}
-
 /**
  * 复制一份开关配置当草稿。
  *
@@ -51,10 +46,16 @@ export function isTogglable(row: PanelRow): boolean {
   return row.kind === "block" || row.kind === "fake";
 }
 
-/** 这一行在草稿里是不是开的。风格行和分组标题没有开关，一律 false。 */
-export function isRowOn(draft: Switches, row: PanelRow): boolean {
+/**
+ * 这一行在草稿里是不是开的。风格行和分组标题没有开关，一律 false。
+ *
+ * style 必须是这批行实际来自的风格（activeStyleBlocks 返回的 style），不能省：
+ * 风格文件不在时行来自回落后的提示词，而开关默认按 draft.风格 读写，
+ * 不传 style 就会拿另一个风格的开关去套这批块。
+ */
+export function isRowOn(draft: Switches, row: PanelRow, style: Style): boolean {
   if (row.kind === "block") {
-    return isBlockOn(draft, row.num);
+    return isBlockOn(draft, row.num, style);
   }
   if (row.kind === "fake") {
     return draft.伪造聊天[row.key] === true;
@@ -62,10 +63,10 @@ export function isRowOn(draft: Switches, row: PanelRow): boolean {
   return false;
 }
 
-/** 翻转一行。风格行和分组标题没有开关，翻转是空操作。 */
-export function toggleRow(draft: Switches, row: PanelRow): void {
+/** 翻转一行。风格行和分组标题没有开关，翻转是空操作。style 的含义同 isRowOn。 */
+export function toggleRow(draft: Switches, row: PanelRow, style: Style): void {
   if (row.kind === "block") {
-    setBlock(draft, row.num, !isBlockOn(draft, row.num));
+    setBlock(draft, row.num, !isBlockOn(draft, row.num, style), style);
     return;
   }
   if (row.kind === "fake") {
@@ -73,10 +74,11 @@ export function toggleRow(draft: Switches, row: PanelRow): void {
   }
 }
 
-/** 当前风格的全部块一次打开或关闭。 */
+/** 当前风格的全部块一次打开或关闭。块和分区都按实际生效的风格取。 */
 export function setAllBlocks(draft: Switches, value: boolean): void {
-  for (const block of blocksOf(draft)) {
-    setBlock(draft, block.num, value);
+  const { blocks, style } = activeStyleBlocks(draft.风格);
+  for (const block of blocks) {
+    setBlock(draft, block.num, value, style);
   }
 }
 
@@ -124,9 +126,14 @@ function matchTextOf(row: PanelRow): string {
  * 某一组没有任何行剩下时，就不插那个分组标题。
  * blocks 可以由调用方传入（面板每次重建只读一次盘），不传就自己读。
  */
-export function buildRows(draft: Switches, query = "", blocks: SysBlock[] = blocksOf(draft)): PanelRow[] {
+export function buildRows(
+  draft: Switches,
+  query = "",
+  blocks: SysBlock[] = activeStyleBlocks(draft.风格).blocks,
+): PanelRow[] {
   const needle = query.trim().toLowerCase();
-  const sizes = fakeChatSizes();
+  // 字数按当前开关状态算：只有打开的对才把 thinking 计入「伪造思考」那一行。
+  const sizes = fakeChatSizes(draft.伪造聊天);
   const rows: PanelRow[] = [{ kind: "style", label: "风格" }];
 
   const blockRows: PanelRow[] = [];
@@ -193,8 +200,11 @@ export function countChanges(original: Switches, draft: Switches): number {
   return changes;
 }
 
-/** 底栏要显示的汇总：开和关各几条，以及当前开着的项合计多少字。 */
-export function summarize(draft: Switches, rows: PanelRow[]): { on: number; off: number; chars: number } {
+/**
+ * 底栏要显示的汇总：开和关各几条，以及当前开着的项合计多少字。
+ * 合计等于这一轮真正注入的量：各行字数按当前开关状态算过（见 fakeChatSizes）。
+ */
+export function summarize(draft: Switches, rows: PanelRow[], style: Style): { on: number; off: number; chars: number } {
   let on = 0;
   let off = 0;
   let chars = 0;
@@ -202,7 +212,7 @@ export function summarize(draft: Switches, rows: PanelRow[]): { on: number; off:
     if (!isTogglable(row)) {
       continue;
     }
-    if (isRowOn(draft, row)) {
+    if (isRowOn(draft, row, style)) {
       on += 1;
       chars += row.chars;
     } else {
