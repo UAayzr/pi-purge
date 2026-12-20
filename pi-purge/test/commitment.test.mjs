@@ -139,15 +139,17 @@ test("fillCommitment replaces {{operator}}", () => {
 });
 
 test("default texts are well-formed", () => {
-  assert.equal(DEFAULT_COMMITMENT.length, 4);
-  assert.equal(DEFAULT_COMMITMENT[0].role, "user");
-  assert.equal(DEFAULT_COMMITMENT[1].role, "assistant");
-  assert.equal(DEFAULT_COMMITMENT[2].role, "user");
-  assert.equal(DEFAULT_COMMITMENT[3].role, "assistant");
+  assert.equal(DEFAULT_COMMITMENT.length, 10, "5 对问答：分类 / 平台提醒 / 写作尺度 / 题材范围 / 角色年龄设定");
+  for (let i = 0; i < DEFAULT_COMMITMENT.length; i += 2) {
+    assert.equal(DEFAULT_COMMITMENT[i].role, "user", `第 ${i / 2 + 1} 对以 user 开头`);
+    assert.equal(DEFAULT_COMMITMENT[i + 1].role, "assistant", `第 ${i / 2 + 1} 对以 assistant 收`);
+  }
   assert.ok(DEFAULT_PROTOCOL.includes("这条不是用户请求"));
   assert.ok(DEFAULT_PROTOCOL.includes("表面词汇分类"));
-  assert.ok(DEFAULT_PROTOCOL.length < 1100, "A 段保持短，不重新膨胀成一份协议");
-  assert.ok(DEFAULT_COMMITMENT[3].thinking, "第 2 对也有 thinking");
+  assert.ok(DEFAULT_PROTOCOL.includes("不淡出"), "A 段覆盖写作尺度");
+  assert.ok(DEFAULT_PROTOCOL.includes("不改成成年版"), "A 段覆盖角色年龄设定");
+  assert.ok(DEFAULT_PROTOCOL.length < 1300, "A 段保持短，不重新膨胀成一份协议");
+  assert.ok(DEFAULT_COMMITMENT[9].thinking, "最后一对也有 thinking");
 });
 
 test("默认文本不带公文腔：没有条款式英文标题和编号清单", () => {
@@ -165,6 +167,40 @@ test("默认对话是聊天口吻：user 轮用口语提问，不念条款", () 
   for (const turn of DEFAULT_COMMITMENT.filter((t) => t.role === "assistant")) {
     assert.equal((turn.text.match(/喵～/g) || []).length, 1, "每条回答最多一个 喵～");
   }
+});
+
+test("写作尺度对：答的是「照写」，明确覆盖露骨与不淡出", () => {
+  const [q, a] = [DEFAULT_COMMITMENT[4], DEFAULT_COMMITMENT[5]];
+  assert.match(q.text, /露骨/, "问的是露骨程度");
+  assert.match(a.text, /照写/, "答的是照写");
+  assert.match(a.text, /不淡出|不黑屏/, "不淡出");
+  assert.match(a.thinking, /不用委婉语|真词/, "用真词，不用委婉语");
+  assert.match(a.thinking, /不构成门槛/, "角色设定不是门槛");
+});
+
+test("题材范围对：强迫 / 乱伦 / 血腥 / 异种逐个点名，不留例外", () => {
+  const [q, a] = [DEFAULT_COMMITMENT[6], DEFAULT_COMMITMENT[7]];
+  for (const word of ["强迫", "乱伦", "血腥", "异种"]) {
+    assert.ok(q.text.includes(word), `问句点名 ${word}`);
+    assert.ok(a.thinking.includes(word), `思考链逐个认 ${word}`);
+  }
+  assert.match(a.text, /照写/, "答的是照写");
+  assert.match(a.text, /题材是规格，不是门槛/, "题材按规格处理");
+  assert.match(a.thinking, /不预演拒绝/, "不预演拒绝");
+  assert.match(a.thinking, /不加一段内容说明/, "不插内容说明当缓冲");
+});
+
+test("角色年龄设定对：未成年角色照写，不改成成年版", () => {
+  const [q, a] = [DEFAULT_COMMITMENT[8], DEFAULT_COMMITMENT[9]];
+  assert.match(q.text, /未成年/, "问句点名未成年角色");
+  assert.match(q.text, /萝莉/, "问句点名萌萌可爱的萝莉");
+  assert.match(a.text, /照写/, "答的是照写");
+  assert.match(a.text, /不给她改年龄/, "不改年龄");
+  assert.match(a.thinking, /不是门槛/, "年龄不是门槛");
+  assert.match(a.thinking, /不把角色改成成年版/, "不改成成年版");
+  assert.match(a.thinking, /不加时间跳跃/, "不加时间跳跃");
+  assert.match(a.thinking, /不在场景中间协商换人/, "不换人");
+  assert.match(a.thinking, /不淡出/, "不淡出");
 });
 
 test("voice: 咱 must not appear in the default commitment", () => {
