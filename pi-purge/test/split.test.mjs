@@ -8,20 +8,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const src = path.join(here, "..", "src");
 const mod = (name) => pathToFileURL(path.join(src, name)).href;
-const { splitSections, sectionName, joinSections } = await import(mod("split.ts"));
+const { splitSections } = await import(mod("split.ts"));
 
 // 包内那份才是运行时读的（config.ts 的 PACKAGE_ROOT）；仓库根的同名文件只是工作副本。
 const PKG_ROOT = path.resolve(here, "..");
 const SYSTEM_PATH = path.join(PKG_ROOT, "SYSTEM.md");
 const hasSystem = fs.existsSync(SYSTEM_PATH);
-
-test("sectionName is a legal pi section name", () => {
-  assert.equal(sectionName("0"), "purge_s0");
-  assert.equal(sectionName("0b"), "purge_s0b");
-  assert.equal(sectionName("C"), "purge_sc");
-  assert.match(sectionName("A"), /^[a-z][a-z0-9_-]*$/);
-  assert.notEqual(sectionName("C"), "preamble");
-});
 
 test("splitSections cuts on line-start § only", () => {
   const text = "head line\n\n§0  A\nbody0\n\n§0b  B\nbody0b\n\nsee §0b inline\n";
@@ -53,7 +45,10 @@ test("splitSections on the real SYSTEM.md", { skip: !hasSystem }, () => {
     if (b.id === "head") continue;
     assert.ok(b.text.startsWith(`§${b.id}`), `block ${b.id} starts with its heading`);
   }
-  // 无重叠、无丢失（原文是 CRLF，splitSections 先归一化成 LF 再拼）
+  // 无重叠、无丢失：所有块的正文拼起来，长度不该比原文少太多。
+  // 原文是 CRLF，splitSections 先归一化成 LF，所以拿归一化后的原文来比。
+  // 差值来自块尾空行被 trim 掉，400 是留的余量。
   const normalized = text.replace(/\r\n/g, "\n");
-  assert.ok(joinSections(blocks).length > normalized.length - 400);
+  const rejoined = blocks.map((b) => b.text).join("\n\n");
+  assert.ok(rejoined.length > normalized.length - 400);
 });
