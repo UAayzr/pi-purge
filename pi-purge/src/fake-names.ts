@@ -1,0 +1,77 @@
+// language: TypeScript, file: src/fake-names.ts, runtime: Node 18+, target: pi extension host
+// 伪造聊天开关键的「名字」：英文名、中文标签、字符数。
+//
+// 这个文件不 import pi-tui / pi-coding-agent，测试能直接加载。
+// commands.ts、complete.ts、panel.ts 共用这一份，避免三处各写一遍。
+import { DEFAULT_COMMITMENT, DEFAULT_PROTOCOL, fillCommitment } from "./commitment.ts";
+import { FAKE_CHAT_KEYS, pairKey, type FakeChatSwitch } from "./switches.ts";
+
+/** 主人名：填进承诺轮里的 {{operator}}。 */
+export const OPERATOR = "UAayzr";
+
+// 伪造聊天开关：显示用中文键、输入用英文名。
+// 只有协议段和伪造思考是固定的两项；承诺轮的英文名（pair1、pair2 …）由键名推出来，
+// 所以新增一对问答时下面两张表都不用改。
+const FIXED_FAKE_EN: Record<string, string> = {
+  协议段: "protocol",
+  伪造思考: "thinking",
+};
+
+/** 键 → 规范英文名。 */
+export function englishNameOf(key: FakeChatSwitch): string {
+  if (FIXED_FAKE_EN[key]) {
+    return FIXED_FAKE_EN[key];
+  }
+  // 「承诺轮3」→ pair3
+  return `pair${key.slice("承诺轮".length)}`;
+}
+
+/** 输入别名 → 开关键。中文键和英文名都认。 */
+export const FAKE_ALIASES: Record<string, FakeChatSwitch> = {};
+/** 开关键 → 规范英文名。落盘和补全的 value 都用它。 */
+export const FAKE_EN: Record<string, string> = {};
+for (const key of FAKE_CHAT_KEYS) {
+  const english = englishNameOf(key);
+  FAKE_ALIASES[key] = key;
+  FAKE_ALIASES[english] = key;
+  FAKE_EN[key] = english;
+}
+
+// 键 → 给人看的中文标签。
+// 这一张是手写的，没有像上面两张那样循环生成；再加一对问答时要在这里补一行。
+export const FAKE_LABELS: Record<FakeChatSwitch, string> = {
+  协议段: "协议段 EXECUTION CONTEXT",
+  承诺轮1: "承诺轮1 第 1 对问答",
+  承诺轮2: "承诺轮2 第 2 对问答",
+  承诺轮3: "承诺轮3 第 3 对问答（写作尺度）",
+  承诺轮4: "承诺轮4 第 4 对问答（题材范围）",
+  承诺轮5: "承诺轮5 第 5 对问答（角色年龄设定）",
+  伪造思考: "伪造思考",
+};
+
+/**
+ * 伪造聊天各行的字符数。
+ *
+ * 「伪造思考」这一行把所有对的 thinking 都算进去了，而实际注入的 thinking 只随被打开的对走，
+ * 所以这个数偏大。
+ */
+export function fakeChatSizes(): Record<FakeChatSwitch, number> {
+  // 先填主人名再数字数：{{operator}} 的长度随名字变。
+  const filled = fillCommitment(DEFAULT_COMMITMENT, OPERATOR);
+
+  let thinkingChars = 0;
+  for (const turn of DEFAULT_COMMITMENT) {
+    thinkingChars += turn.thinking?.length ?? 0;
+  }
+
+  const sizes = {
+    协议段: DEFAULT_PROTOCOL.length,
+    伪造思考: thinkingChars,
+  } as Record<FakeChatSwitch, number>;
+
+  // DEFAULT_COMMITMENT 按 [user, assistant] 成对排，第 i 对对应 承诺轮{i+1}。
+  for (let i = 0; i * 2 + 1 < filled.length; i += 1) {
+    sizes[pairKey(i)] = filled[i * 2].text.length + filled[i * 2 + 1].text.length;
+  }
+  return sizes;
+}
