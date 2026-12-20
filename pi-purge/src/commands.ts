@@ -367,8 +367,6 @@ export function registerCommands(pi: ExtensionAPI): void {
         out = applyTargets(sw, "toggle", parts, blocks);
       } else if (sub === "list" || !sub) {
         out = listText(sw);
-      } else if (sub === "on" || sub === "off" || sub === "toggle") {
-        out = helpText();
       } else if (sub === "all-on" || sub === "all-off") {
         const value = sub === "all-on";
         for (const b of blocks) setBlock(sw, b.num, value);
