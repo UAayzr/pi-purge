@@ -13,3 +13,6 @@ __pycache__/
 /scan_test.txt
 /probe_test.txt
 /SYSTEM.optimized.md
+
+# 依赖安装
+node_modules/
