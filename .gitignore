@@ -1,0 +1,23 @@
+# 本地测试与冒烟产物
+.tmp-*
+__pycache__/
+*.pyc
+
+# 提示词备份（已被跟踪的历史备份不受影响）
+*.bak
+
+# 测试生成的临时扫描文件
+/scan.py
+/scan_out.txt
+/scan_probe.txt
+/scan_test.txt
+/probe_test.txt
+/SYSTEM.optimized.md
+
+# 依赖安装
+node_modules/
+
+# 仓库外的本地杂物
+_scratch/
+.pi/
+dsh-purge-safe/

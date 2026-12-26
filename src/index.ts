@@ -8,7 +8,7 @@ import type {
   ContextEventResult,
 } from "@earendil-works/pi-coding-agent";
 import { activeStyleBlocks, assemble } from "./blocks.ts";
-import { FAKE_CHAT_KEYS, isBlockOn, loadSwitches, pairKey } from "./switches.ts";
+import { FAKE_CHAT_KEYS, fakeChatOf, isBlockOn, loadSwitches, pairKey } from "./switches.ts";
 import { registerCommands } from "./commands.ts";
 import {
   DEFAULT_COMMITMENT,
@@ -26,12 +26,19 @@ const OPERATOR = "UAayzr";
 /** 承诺轮开关名（承诺轮1、承诺轮2 …），顺序与 FAKE_CHAT_KEYS 一致。 */
 const PAIR_KEYS = FAKE_CHAT_KEYS.filter((key) => key.startsWith("承诺轮"));
 
-/** 按开关挑出要注入的承诺轮：DEFAULT_COMMITMENT 按 [user, assistant] 成对排。 */
+/**
+ * 按开关挑出要注入的承诺轮。
+ *
+ * DEFAULT_COMMITMENT 按 [user, assistant] 成对排列，第 i 对对应开关 承诺轮{i+1}，
+ * 所以循环走「对数」而不是消息条数，开关开才把这一对两条一起挑进来。
+ */
 function selectedTurns(fakeChat: Record<string, boolean>): Turn[] {
   const turns: Turn[] = [];
-  for (let i = 0; i * 2 + 1 < DEFAULT_COMMITMENT.length; i += 1) {
+  const pairCount = Math.floor(DEFAULT_COMMITMENT.length / 2);
+  for (let i = 0; i < pairCount; i += 1) {
     if (!fakeChat[pairKey(i)]) continue;
-    turns.push(DEFAULT_COMMITMENT[i * 2], DEFAULT_COMMITMENT[i * 2 + 1]);
+    turns.push(DEFAULT_COMMITMENT[i * 2]);
+    turns.push(DEFAULT_COMMITMENT[i * 2 + 1]);
   }
   return turns;
 }
@@ -46,18 +53,22 @@ export default function (pi: ExtensionAPI): void {
     if (!options) return;
 
     const sw = loadSwitches();
-    const { blocks } = activeStyleBlocks(sw.风格);
+    // style 是实际生效的风格：风格文件不在时它和 sw.风格 不同（回落到原版）。
+    // 块开关和伪造聊天都必须按它读，否则会拿另一个风格的开关去套这套提示词。
+    const { blocks, style } = activeStyleBlocks(sw.风格);
     // 连原版都读不到就什么都不做，让 pi 原生默认兜底。
     if (blocks.length === 0) return;
 
-    options.customPrompt = assemble(blocks, (num) => isBlockOn(sw, num));
+    options.customPrompt = assemble(blocks, (num) => isBlockOn(sw, num, style));
   });
 
   // 伪造聊天：在最后一条真实 user 之前插 协议段 + 承诺轮（每对一个独立开关）+ thinking（可选）。
   pi.on("context", async (event: ContextEvent, ctx: ExtensionContext): Promise<ContextEventResult | undefined> => {
     try {
       const sw = loadSwitches();
-      const fakeChat = sw.伪造聊天;
+      // style 是实际生效的风格：风格文件不在时回落到原版，伪造聊天按它读。
+      const { style } = activeStyleBlocks(sw.风格);
+      const fakeChat = fakeChatOf(sw, style);
       const anyPairOn = PAIR_KEYS.some((key) => fakeChat[key]);
       if (!fakeChat.协议段 && !anyPairOn) return undefined;
 
@@ -73,10 +84,9 @@ export default function (pi: ExtensionAPI): void {
       if (turns.length > 0) {
         const filled = fillCommitment(turns, OPERATOR);
         // 关掉「伪造思考」时只留 role / text，丢掉 thinking 字段。
-        let finalTurns: Turn[] = filled;
-        if (!fakeChat.伪造思考) {
-          finalTurns = filled.map((turn) => ({ role: turn.role, text: turn.text }));
-        }
+        const finalTurns = fakeChat.伪造思考
+          ? filled
+          : filled.map((turn) => ({ role: turn.role, text: turn.text }));
         const withCommitment = injectCommitment(messages, finalTurns, providerFieldsOf(ctx));
         if (withCommitment) messages = withCommitment;
       }
