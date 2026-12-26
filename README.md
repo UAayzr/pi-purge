@@ -193,8 +193,11 @@ pi 的 `applyCompletion` 会用补全项的 `value` 整段替换当前参数，
 ## 装
 
 ```sh
-pi install ./pi-purge     # 登记到 ~/.pi/agent/settings.json 的 packages
-pi remove ./pi-purge      # 取消登记
+pi install .             # 本仓库根就是包体，登记到 ~/.pi/agent/settings.json 的 packages
+pi remove .              # 取消登记
+
+# 或从远端装
+pi install git:github.com/UAayzr/pi-purge
 ```
 
 本地路径包是**按路径加载、不复制**的：`pi install` 只校验路径存在并写登记，
@@ -211,7 +214,7 @@ pi remove ./pi-purge      # 取消登记
 ## 结构
 
 ```text
-pi-purge/
+./
 ├── package.json
 ├── README.md
 ├── src/
@@ -245,5 +248,4 @@ pi-purge/
 
 新增块时要在这里补一行——`test/block-notes.test.mjs` 会检查两套提示词的每一块都有说明。
 
-运行时只读**包内**的 `SYSTEM.md` / `SYSTEM.neko.md`；
-仓库根的同名文件是工作副本，**不参与运行**——要改就改包内那两份（或两份一起改，再从根同步过来）。
+运行时只读**包内**的 `SYSTEM.md` / `SYSTEM.neko.md`——包根就在仓库根，改这两份就是改运行文件，保存即生效。
