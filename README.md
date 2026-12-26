@@ -2,8 +2,8 @@
 
 把插件包内的 `SYSTEM.md` 按 `§` 切成可单独开关的块，并支持在两套提示词之间切换。
 
-- **原版** —— `pi-purge/SYSTEM.md`，为写代码调的。
-- **neko** —— `pi-purge/SYSTEM.neko.md`，同样全能力，但更有人味、更会写色情内容。
+- **原版** —— `SYSTEM.md`，为写代码调的。
+- **neko** —— `SYSTEM.neko.md`，同样全能力，但更有人味、更会写色情内容。
 
 **提示词随插件内置**，默认从包内读取，不再依赖 `~/.pi/agent/` 的同名文件。
 `PI_PURGE_PROMPT_DIR` 仅用于测试或高级自定义。
@@ -245,5 +245,5 @@ pi-purge/
 
 新增块时要在这里补一行——`test/block-notes.test.mjs` 会检查两套提示词的每一块都有说明。
 
-运行时只读**包内**的 `pi-purge/SYSTEM.md` / `pi-purge/SYSTEM.neko.md`；
+运行时只读**包内**的 `SYSTEM.md` / `SYSTEM.neko.md`；
 仓库根的同名文件是工作副本，**不参与运行**——要改就改包内那两份（或两份一起改，再从根同步过来）。

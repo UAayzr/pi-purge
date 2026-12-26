@@ -16,3 +16,8 @@ __pycache__/
 
 # 依赖安装
 node_modules/
+
+# 仓库外的本地杂物
+_scratch/
+.pi/
+dsh-purge-safe/
