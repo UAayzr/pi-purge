@@ -11,8 +11,11 @@ import { FAKE_EN, FAKE_LABELS, fakeChatSizes } from "./fake-names.ts";
 import {
   FAKE_CHAT_KEYS,
   STYLES,
+  fakeChatOf,
+  fakeChatOn,
   isBlockOn,
   setBlock,
+  setFakeChat,
   type FakeChatSwitch,
   type Style,
   type Switches,
@@ -58,7 +61,7 @@ export function isRowOn(draft: Switches, row: PanelRow, style: Style): boolean {
     return isBlockOn(draft, row.num, style);
   }
   if (row.kind === "fake") {
-    return draft.伪造聊天[row.key] === true;
+    return draft.伪造聊天[style]?.[row.key] === true;
   }
   return false;
 }
@@ -70,7 +73,7 @@ export function toggleRow(draft: Switches, row: PanelRow, style: Style): void {
     return;
   }
   if (row.kind === "fake") {
-    draft.伪造聊天[row.key] = draft.伪造聊天[row.key] !== true;
+    setFakeChat(draft, row.key, !fakeChatOn(draft, row.key, style), style);
   }
 }
 
@@ -82,17 +85,18 @@ export function setAllBlocks(draft: Switches, value: boolean): void {
   }
 }
 
-/** 伪造聊天整组翻转：本来就全开就全关，否则全开。 */
-export function flipFakeChat(draft: Switches): void {
+/** 某个风格的伪造聊天整组翻转：本来就全开就全关，否则全开。 */
+export function flipFakeChat(draft: Switches, style: Style = draft.风格): void {
+  const map = fakeChatOf(draft, style);
   let allOn = true;
   for (const key of FAKE_CHAT_KEYS) {
-    if (draft.伪造聊天[key] !== true) {
+    if (map[key] !== true) {
       allOn = false;
       break;
     }
   }
   for (const key of FAKE_CHAT_KEYS) {
-    draft.伪造聊天[key] = !allOn;
+    setFakeChat(draft, key, !allOn, style);
   }
 }
 
@@ -132,8 +136,8 @@ export function buildRows(
   blocks: SysBlock[] = activeStyleBlocks(draft.风格).blocks,
 ): PanelRow[] {
   const needle = query.trim().toLowerCase();
-  // 字数按当前开关状态算：只有打开的对才把 thinking 计入「伪造思考」那一行。
-  const sizes = fakeChatSizes(draft.伪造聊天);
+  // 字数按当前风格的开关状态算：只有打开的对才把 thinking 计入「伪造思考」那一行。
+  const sizes = fakeChatSizes(fakeChatOf(draft, draft.风格));
   const rows: PanelRow[] = [{ kind: "style", label: "风格" }];
 
   const blockRows: PanelRow[] = [];
@@ -166,8 +170,9 @@ export function buildRows(
 /**
  * 草稿相对原配置改了几项。
  *
- * 风格算一项；伪造聊天逐个键算；块按风格、逐个编号算。
- * 块只比「是不是显式 false」——缺键和 true 都等价于开，不算改动。
+ * 风格算一项；伪造聊天按风格、逐个键算；块按风格、逐个编号算。
+ * 块只比「是不是显式 false」——缺键和 true 都等价于开，不算改动；
+ * 伪造聊天只比「是不是显式 true」——缺键和 false 都等价于关。
  */
 export function countChanges(original: Switches, draft: Switches): number {
   let changes = 0;
@@ -175,11 +180,17 @@ export function countChanges(original: Switches, draft: Switches): number {
     changes += 1;
   }
 
-  for (const key of FAKE_CHAT_KEYS) {
-    const wasOn = original.伪造聊天[key] === true;
-    const isOn = draft.伪造聊天[key] === true;
-    if (wasOn !== isOn) {
-      changes += 1;
+  // 一套配置可能只写了某几个风格的伪造聊天，所以两边出现过的风格都要比。
+  const fakeStyles = new Set([...Object.keys(original.伪造聊天), ...Object.keys(draft.伪造聊天)]);
+  for (const style of fakeStyles) {
+    const before = fakeChatOf(original, style as Style);
+    const after = fakeChatOf(draft, style as Style);
+    for (const key of FAKE_CHAT_KEYS) {
+      const wasOn = before[key] === true;
+      const isOn = after[key] === true;
+      if (wasOn !== isOn) {
+        changes += 1;
+      }
     }
   }
 
@@ -209,7 +220,7 @@ export function summarize(draft: Switches, rows: PanelRow[], style: Style): { on
   let off = 0;
   let chars = 0;
   for (const row of rows) {
-    if (!isTogglable(row)) {
+    if (row.kind !== "block" && row.kind !== "fake") {
       continue;
     }
     if (isRowOn(draft, row, style)) {

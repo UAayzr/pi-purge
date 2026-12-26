@@ -28,7 +28,7 @@ const {
 } = await import(mod("panel.ts"));
 const { activeStyleBlocks } = await import(mod("blocks.ts"));
 const { fakeChatSizes } = await import(mod("fake-names.ts"));
-const { defaultSwitches, loadSwitches, saveSwitches, switchPath, STYLES, FAKE_CHAT_KEYS } = await import(
+const { defaultSwitches, fakeChatOf, loadSwitches, saveSwitches, switchPath, STYLES, FAKE_CHAT_KEYS } = await import(
   mod("switches.ts")
 );
 
@@ -78,15 +78,15 @@ const blockRowsOf = (rows) => rows.filter((row) => row.kind === "block");
 test("newDraft 是两层深拷贝：改草稿不碰原配置", () => {
   const original = defaultSwitches();
   original.块["原版"] = { "6": false };
-  original.伪造聊天["协议段"] = true;
+  original.伪造聊天["原版"]["协议段"] = true;
 
   const draft = newDraft(original);
   setAllBlocks(draft, false);
-  flipFakeChat(draft);
+  flipFakeChat(draft, "原版");
   cycleStyle(draft, 1);
 
   assert.deepEqual(original.块["原版"], { "6": false }, "原配置的块 map 没被改");
-  assert.equal(original.伪造聊天["协议段"], true, "原配置的伪造聊天没被改");
+  assert.equal(original.伪造聊天["原版"]["协议段"], true, "原配置的伪造聊天没被改");
   assert.equal(original.风格, "原版", "原配置的风格没被改");
 });
 
@@ -120,13 +120,13 @@ test("过滤：按标题 / 编号 / §id 命中，大小写不敏感，风格行
   const draft = defaultSwitches();
   const all = buildRows(draft);
 
-  const byTitle = buildRows(draft, "priority");
+  const byTitle = buildRows(draft, "supersession");
   assert.equal(byTitle[0].kind, "style");
-  assert.ok(byTitle.some((row) => row.kind === "block" && row.label.toUpperCase().includes("PRIORITY")));
+  assert.ok(byTitle.some((row) => row.kind === "block" && row.label.toUpperCase().includes("SUPERSESSION")));
 
-  const byId = buildRows(draft, "§0b");
+  const byId = buildRows(draft, "§CAP");
   assert.equal(byId[0].kind, "style");
-  assert.ok(byId.some((row) => row.kind === "block" && row.id === "0b"));
+  assert.ok(byId.some((row) => row.kind === "block" && row.id === "CAP"));
 
   const byNum = buildRows(draft, "12");
   assert.ok(byNum.some((row) => row.kind === "block" && row.num === 12));
@@ -139,7 +139,7 @@ test("过滤：按标题 / 编号 / §id 命中，大小写不敏感，风格行
   const none = buildRows(draft, "这个查询一定命中不到任何东西");
   assert.deepEqual(none, [{ kind: "style", label: "风格" }], "只剩风格行");
 
-  assert.equal(all.length > buildRows(draft, "PRIORITY").length, true);
+  assert.equal(all.length > buildRows(draft, "SUPERSESSION").length, true);
 });
 
 test("isTogglable / toggleRow：只有块行和伪造行能勾", () => {
@@ -183,10 +183,15 @@ test("setAllBlocks 只动当前风格的块；flipFakeChat 整组翻转", () => 
   }
   assert.deepEqual(draft.块["原版"], undefined, "另一套风格的块没被碰");
 
-  flipFakeChat(draft);
-  for (const key of FAKE_CHAT_KEYS) assert.equal(draft.伪造聊天[key], true);
-  flipFakeChat(draft);
-  for (const key of FAKE_CHAT_KEYS) assert.equal(draft.伪造聊天[key], false);
+  flipFakeChat(draft, "neko");
+  for (const key of FAKE_CHAT_KEYS) assert.equal(fakeChatOf(draft, "neko")[key], true);
+  flipFakeChat(draft, "neko");
+  for (const key of FAKE_CHAT_KEYS) assert.equal(fakeChatOf(draft, "neko")[key], false);
+  assert.deepEqual(
+    draft.伪造聊天["原版"],
+    Object.fromEntries(FAKE_CHAT_KEYS.map((key) => [key, false])),
+    "原版的伪造聊天没被碰",
+  );
 });
 
 test("cycleStyle：环绕、只产出 STYLES 成员、另一套草稿不丢", () => {
@@ -202,7 +207,7 @@ test("cycleStyle：环绕、只产出 STYLES 成员、另一套草稿不丢", ()
   toggleRow(draft, target, "neko");
   cycleStyle(draft, 1);
   assert.equal(draft.风格, "原版", "neko 之后再往后环绕回原版");
-  assert.equal(blockRowsOf(buildRows(draft)).length < nekoCount, true);
+  assert.notEqual(blockRowsOf(buildRows(draft)).length, nekoCount, "切回原版后块数不同");
 
   cycleStyle(draft, -1);
   assert.equal(draft.风格, "neko");
@@ -274,16 +279,16 @@ test("summarize：只数可勾选的行，字数只算开着的", () => {
 
 test("底栏合计 = 实际注入量：协议段 + 承诺轮1 + 伪造思考 = 754 字", () => {
   const draft = defaultSwitches();
-  draft.伪造聊天["协议段"] = true;
-  draft.伪造聊天["承诺轮1"] = true;
-  draft.伪造聊天["伪造思考"] = true;
+  draft.伪造聊天["原版"]["协议段"] = true;
+  draft.伪造聊天["原版"]["承诺轮1"] = true;
+  draft.伪造聊天["原版"]["伪造思考"] = true;
 
   const rows = buildRows(draft);
-  const sizes = fakeChatSizes(draft.伪造聊天);
+  const sizes = fakeChatSizes(fakeChatOf(draft, "原版"));
   assert.equal(sizes["协议段"], 338);
   assert.equal(sizes["承诺轮1"], 124);
   assert.equal(sizes["伪造思考"], 292, "只有承诺轮1 开着，所以只算它的 thinking");
-  assert.equal(fakeChatSizes(defaultSwitches().伪造聊天)["伪造思考"], 0, "没开伪造思考时不发 thinking");
+  assert.equal(fakeChatSizes(fakeChatOf(defaultSwitches(), "原版"))["伪造思考"], 0, "没开伪造思考时不发 thinking");
 
   const stats = summarize(draft, rows, "原版");
   const blockChars = blockRowsOf(rows).reduce((sum, row) => sum + row.chars, 0);
@@ -320,6 +325,22 @@ test("风格文件不在：行来自原版，开关也写原版分区，存储�
     setAllBlocks(fresh, false);
     assert.deepEqual(fresh.块, { 原版: { "0": false, "1": false, "2": false } });
   });
+});
+
+test("面板里的伪造聊天按风格独立：勾 neko 的行不碰原版", () => {
+  const draft = defaultSwitches();
+  cycleStyle(draft, 1); // neko
+  const nekoRows = buildRows(draft);
+  const fake = fakeRowsOf(nekoRows)[0];
+  toggleRow(draft, fake, "neko");
+  assert.equal(isRowOn(draft, fake, "neko"), true);
+  assert.equal(fakeChatOf(draft, "原版")[fake.key], false, "原版同一项没被勾上");
+
+  // 切回原版，原版那行还是关的。
+  cycleStyle(draft, 1);
+  const origRows = buildRows(draft);
+  const origFake = fakeRowsOf(origRows).find((row) => row.key === fake.key);
+  assert.equal(isRowOn(draft, origFake, "原版"), false, "原版的开关没被 neko 带过去");
 });
 
 test("moveCursor：跳过分组标题、按步数走、环绕", () => {

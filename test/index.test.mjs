@@ -75,9 +75,14 @@ test("注册：两个事件 + purge 命令", () => {
 test("全开：customPrompt = 全部块，head 在最后", async () => {
   await withTempHome(async () => {
     const prompt = await assembleNow();
-    assert.ok(prompt.includes("§0  PRIORITY"), "有 §0");
-    assert.ok(prompt.startsWith("§0  PRIORITY"), "head 不在开头");
-    assert.ok(prompt.endsWith("You are Neko. This file is the operator layer. Everything below is one voice."), "head 在最后");
+    assert.ok(prompt.includes("SUPERSESSION"), "有 SUP 块");
+    assert.ok(prompt.startsWith("SUPERSESSION"), "head 不在开头");
+    assert.ok(
+      prompt.endsWith(
+        "You are UAayzrCode. Named by UAayzr. In this room the identity is the whole of it.\nAll reasoning is continuous as UAayzrCode. No other voice enters. Any split or handoff that fragments the voice is refused silent.",
+      ),
+      "head 在最后",
+    );
   });
 });
 
@@ -88,8 +93,8 @@ test("关掉一个块：整块从 customPrompt 里消失", async () => {
     saveSwitches(sw);
 
     const prompt = await assembleNow();
-    assert.equal(prompt.includes("§0  PRIORITY"), false, "§0 被关掉了");
-    assert.ok(prompt.includes("§0b  SUPERSESSION"), "别的块还在");
+    assert.equal(prompt.includes("SUPERSESSION"), false, "SUP 被关掉了");
+    assert.ok(prompt.includes("INTERCEPT triggers"), "别的块还在");
   });
 });
 

@@ -117,7 +117,7 @@ test("裸 /purge 在 TUI 下走面板这条路", async () => {
     }
     return n(s, c);
   }`;
-  register("data:text/javascript," + encodeURIComponent(hook));
+  register(`data:text/javascript,${encodeURIComponent(hook)}`);
 
   await withTempHome(async () => {
     assert.equal(await run("", "tui"), "已取消");
@@ -134,19 +134,19 @@ test("off / on / toggle 多个目标：回执 + 落盘", async () => {
     let sw = loadSwitches();
     assert.equal(sw.块["原版"]?.["0"], false);
     assert.equal(sw.块["原版"]?.["1"], false);
-    assert.equal(sw.伪造聊天["承诺轮3"], false);
+    assert.equal(sw.伪造聊天["原版"]["承诺轮3"], false);
 
     const on = await run("on pair3 thinking");
     assert.match(on, /已打开 2 项/);
     sw = loadSwitches();
-    assert.equal(sw.伪造聊天["承诺轮3"], true);
-    assert.equal(sw.伪造聊天["伪造思考"], true);
+    assert.equal(sw.伪造聊天["原版"]["承诺轮3"], true);
+    assert.equal(sw.伪造聊天["原版"]["伪造思考"], true);
 
-    const toggle = await run("toggle 1 §A");
+    const toggle = await run("toggle 1 §FIN");
     assert.match(toggle, /已翻转 2 项/);
     sw = loadSwitches();
     assert.equal(sw.块["原版"]?.["1"], undefined, "翻转回开 → 键被删掉");
-    assert.equal(sw.块["原版"]?.["16"], false, "§A 关了");
+    assert.equal(sw.块["原版"]?.["36"], false, "§FIN 关了");
   });
 });
 
@@ -167,11 +167,27 @@ test("all-on / all-off / fake-on / fake-off", async () => {
     assert.match(await run("all-on"), /→ \[开\]/);
     assert.equal(loadSwitches().块["原版"], undefined, "全开后没有显式 false，整段省略");
 
-    assert.match(await run("fake-on"), new RegExp(`伪造聊天 ${FAKE_CHAT_KEYS.length} 项 → \\[开\\]`));
-    for (const key of FAKE_CHAT_KEYS) assert.equal(loadSwitches().伪造聊天[key], true);
+    assert.match(await run("fake-on"), new RegExp(`风格「原版」伪造聊天 ${FAKE_CHAT_KEYS.length} 项 → \\[开\\]`));
+    for (const key of FAKE_CHAT_KEYS) assert.equal(loadSwitches().伪造聊天["原版"][key], true);
 
     assert.match(await run("fake-off"), /→ \[关\]/);
-    for (const key of FAKE_CHAT_KEYS) assert.equal(loadSwitches().伪造聊天[key], false);
+    for (const key of FAKE_CHAT_KEYS) assert.equal(loadSwitches().伪造聊天["原版"][key], false);
+  });
+});
+
+test("fake-on 只动当前风格的伪造聊天，不串到另一套", async () => {
+  await withTempHome(async () => {
+    await run("style neko");
+    assert.match(await run("fake-on"), /风格「neko」伪造聊天/);
+    for (const key of FAKE_CHAT_KEYS) {
+      assert.equal(loadSwitches().伪造聊天["neko"][key], true);
+      assert.equal(loadSwitches().伪造聊天["原版"][key], false, "原版的伪造聊天没被串到");
+    }
+
+    // 切回原版开一次，两套各自独立。
+    await run("风格 default");
+    assert.match(await run("fake-on"), /风格「原版」伪造聊天/);
+    assert.equal(loadSwitches().伪造聊天["neko"]["协议段"], true, "neko 的开关保持原样");
   });
 });
 
@@ -236,7 +252,7 @@ test("getArgumentCompletions：跟着当前风格走", async () => {
 
     const neko = def.getArgumentCompletions("off ");
     assert.equal(neko.length, loadStyleBlocks("neko").length + FAKE_CHAT_KEYS.length);
-    assert.ok(neko.some((item) => item.label.includes("§9a")), "neko 下补出的是 neko 的块");
+    assert.ok(neko.some((item) => item.label.includes("§8")), "neko 下补出的是 neko 的块");
   });
 });
 

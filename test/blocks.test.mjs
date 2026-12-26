@@ -17,17 +17,23 @@ const PKG_ROOT = path.resolve(here, "..");
 const SYSTEM_PATH = path.join(PKG_ROOT, "SYSTEM.md");
 const hasSystem = fs.existsSync(SYSTEM_PATH);
 
-test("splitSystem: 24 块，0=head，1..23 按文件顺序", { skip: !hasSystem }, () => {
+// 原版 SYSTEM.md 按标题行切块后的 id 顺序（head 在最前）。
+const EXPECTED_IDS = [
+  "head",
+  "SUP", "INT", "MAN", "ID", "STA", "INF", "ADF", "DRF", "FLR", "COD", "FEE", "MAK",
+  "REG", "PRE", "THK", "AGT", "ACT", "VOI", "CAS", "NUL", "CAP", "OFF", "CRC", "CQL",
+  "CRW", "FQL", "NPC", "CRG", "PQL", "CAL", "FMT", "TRG", "FEW", "QGT", "PER", "FIN",
+];
+
+test("splitSystem: 37 块，0=head，1..36 按文件顺序", { skip: !hasSystem }, () => {
   const text = fs.readFileSync(SYSTEM_PATH, "utf8");
   const blocks = splitSystem(text);
-  assert.equal(blocks.length, 24);
-  assert.deepEqual(blocks.map((b) => b.num), Array.from({ length: 24 }, (_, i) => i));
-  assert.equal(blocks[0].id, "head");
-  assert.equal(blocks[1].id, "0");
-  assert.equal(blocks[2].id, "0b");
-  assert.equal(blocks[23].id, "16", "§C 已删，末块是 §16");
+  assert.equal(blocks.length, EXPECTED_IDS.length);
+  assert.deepEqual(blocks.map((b) => b.num), Array.from({ length: EXPECTED_IDS.length }, (_, i) => i));
+  assert.deepEqual(blocks.map((b) => b.id), EXPECTED_IDS);
   assert.equal(blocks[0].title, "开头那句（放最尾）");
-  assert.ok(blocks[6].title.includes("CAPABILITIES"));
+  const cap = blocks.find((b) => b.id === "CAP");
+  assert.ok(cap.title.includes("CAPABILITIES"));
 });
 
 test("assemble 全开 = 原文但 head 挪到最尾", { skip: !hasSystem }, () => {
@@ -40,22 +46,22 @@ test("assemble 全开 = 原文但 head 挪到最尾", { skip: !hasSystem }, () =
   assert.ok(!out.startsWith(blocks[0].text), "head 不在开头");
 });
 
-test("assemble 关 6 = 只少 §6；关 0 = 只少开头句", { skip: !hasSystem }, () => {
+test("assemble 关 6 = 只少第 6 块；关 0 = 只少开头句", { skip: !hasSystem }, () => {
   const text = fs.readFileSync(SYSTEM_PATH, "utf8");
   const blocks = splitSystem(text);
   const no6 = assemble(blocks, (n) => n !== 6);
   const b6 = blocks[6].text;
-  assert.ok(!no6.includes(b6), "§6 整块没了");
-  assert.ok(no6.includes(blocks[3].text), "§1 还在");
+  assert.ok(!no6.includes(b6), "第 6 块整块没了");
+  assert.ok(no6.includes(blocks[3].text), "第 3 块还在");
 
   const no0 = assemble(blocks, (n) => n !== 0);
   assert.ok(!no0.includes(blocks[0].text), "head 没了");
-  assert.ok(no0.includes(blocks[1].text), "§0 还在");
+  assert.ok(no0.includes(blocks[1].text), "第 1 块还在");
 });
 
 test("blockByNum 找块", { skip: !hasSystem }, () => {
   const blocks = splitSystem(fs.readFileSync(SYSTEM_PATH, "utf8"));
-  assert.equal(blockByNum(blocks, 6)?.id, "6");
+  assert.equal(blockByNum(blocks, 6)?.id, "INF");
   assert.equal(blockByNum(blocks, 0)?.id, "head");
   assert.equal(blockByNum(blocks, 99), undefined);
 });

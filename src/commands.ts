@@ -15,11 +15,15 @@ import { countChanges } from "./panel.ts";
 import {
   FAKE_CHAT_KEYS,
   STYLES,
+  fakeChatOf,
+  fakeChatOn,
   isBlockOn,
   loadSwitches,
   resolveStyle,
   saveSwitches,
   setBlock,
+  setAllFakeChat,
+  setFakeChat,
   switchPath,
   type FakeChatSwitch,
   type Style,
@@ -79,7 +83,8 @@ function activeBlocks(sw: Switches): { blocks: SysBlock[]; style: Style; fellBac
 
 function listText(sw: Switches): string {
   const { blocks, style, fellBack } = activeBlocks(sw);
-  const sizes = fakeChatSizes(sw.伪造聊天);
+  const fakeChat = fakeChatOf(sw, style);
+  const sizes = fakeChatSizes(fakeChat);
   const lines: string[] = [];
   lines.push(`pi-purge 开关   风格：${style}${fellBack ? `（${sw.风格} 文件不在，已回落原版）` : ""}`);
   lines.push(`  ${switchPath()}`);
@@ -100,9 +105,9 @@ function listText(sw: Switches): string {
     }
   }
 
-  lines.push("    ── 伪造聊天（/purge off/关 protocol/协议段）──");
+  lines.push("    ── 伪造聊天（按当前风格；/purge off/关 protocol/协议段）──");
   for (const key of FAKE_CHAT_KEYS) {
-    const on = sw.伪造聊天[key] !== false;
+    const on = fakeChatOn(sw, key, style);
     total += 1;
     if (on) onCount += 1;
     lines.push(`    ${on ? "[开]" : "[关]"}  ${String(sizes[key]).padStart(5)}  ${FAKE_LABELS[key]}`);
@@ -170,20 +175,20 @@ function resolveTarget(token: string, blocks: SysBlock[]): Target | null {
   return null;
 }
 
-/** 一个目标现在是开的还是关的。块按 style（实际生效的风格）读。 */
+/** 一个目标现在是开的还是关的。块和伪造聊天都按 style（实际生效的风格）读。 */
 function getOn(sw: Switches, target: Target, style: Style): boolean {
   if (target.kind === "block") {
     return isBlockOn(sw, target.num, style);
   }
-  return sw.伪造聊天[target.key] !== false;
+  return fakeChatOn(sw, target.key, style);
 }
 
-/** 设置一个目标的开关。块写进 style 的分区。 */
+/** 设置一个目标的开关。块和伪造聊天都写进 style 的分区。 */
 function setOn(sw: Switches, target: Target, value: boolean, style: Style): void {
   if (target.kind === "block") {
     setBlock(sw, target.num, value, style);
   } else {
-    sw.伪造聊天[target.key] = value;
+    setFakeChat(sw, target.key, value, style);
   }
 }
 
@@ -211,8 +216,8 @@ function helpText(): string {
     "/purge all-off/全关           当前风格全部块关闭",
     "/purge style/风格             列出可用风格与当前风格",
     "/purge style/风格 neko        切到 neko；原版用 default/原版",
-    "/purge fake-on/伪造开         一次打开协议段、承诺轮、伪造思考",
-    "/purge fake-off/伪造关        一次关闭以上各项（推荐默认）",
+    "/purge fake-on/伪造开         打开当前风格的协议段、承诺轮、伪造思考（两套各一套）",
+    "/purge fake-off/伪造关        关闭当前风格的以上各项（推荐默认）",
     "/purge menu/菜单              交互开关板（同裸 /purge）",
     "/purge help/帮助              这段文字",
     "",
@@ -353,11 +358,9 @@ async function runSubcommand(sub: Sub | undefined, args: string[], ctx: Extensio
 
   if (sub === "fake-on" || sub === "fake-off") {
     const value = sub === "fake-on";
-    for (const key of FAKE_CHAT_KEYS) {
-      sw.伪造聊天[key] = value;
-    }
+    setAllFakeChat(sw, value, style);
     saveSwitches(sw);
-    return `伪造聊天 ${FAKE_CHAT_KEYS.length} 项 → ${value ? "[开]" : "[关]"}\n${FAKE_CHAT_KEYS.join(" / ")}`;
+    return `风格「${style}」伪造聊天 ${FAKE_CHAT_KEYS.length} 项 → ${value ? "[开]" : "[关]"}\n${FAKE_CHAT_KEYS.join(" / ")}`;
   }
 
   if (sub === "style") {

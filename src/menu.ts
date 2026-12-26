@@ -207,7 +207,7 @@ export async function openPanel(ctx: ExtensionContext, original: Switches): Prom
           return;
         }
         if (char === "f") {
-          flipFakeChat(draft);
+          flipFakeChat(draft, active.style);
           rebuild();
           refresh();
           return;

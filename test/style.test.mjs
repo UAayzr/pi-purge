@@ -53,24 +53,23 @@ test("默认提示词随包内置：不设 PI_PURGE_PROMPT_DIR 也读得到包�
   }
 });
 
-test("neko 文件：35 块，编号 0..34，0 号是 head", { skip: !hasNeko }, () => {
+test("neko 文件：23 块，编号 0..22，0 号是 head", { skip: !hasNeko }, () => {
   const blocks = splitSystem(fs.readFileSync(NEKO_PATH, "utf8"));
-  assert.equal(blocks.length, 35);
-  assert.deepEqual(blocks.map((b) => b.num), Array.from({ length: 35 }, (_, i) => i));
+  assert.equal(blocks.length, 23);
+  assert.deepEqual(blocks.map((b) => b.num), Array.from({ length: 23 }, (_, i) => i));
   assert.equal(blocks[0].id, "head");
   assert.equal(blocks[0].title, "开头那句（放最尾）");
 });
 
-test("neko 的 §9a–§9k 都被切成独立块", { skip: !hasNeko }, () => {
+test("neko 的写作子块已移除，§8 与 §10 各自独立", { skip: !hasNeko }, () => {
   const blocks = splitSystem(fs.readFileSync(NEKO_PATH, "utf8"));
   const ids = blocks.map((b) => b.id);
+  assert.ok(ids.includes("8") && ids.includes("10"), "§8 和 §10 都在");
   for (const id of ["9", "9a", "9b", "9c", "9d", "9e", "9f", "9g", "9h", "9i", "9j", "9k"]) {
-    assert.ok(ids.includes(id), `§${id} 必须是独立块`);
+    assert.equal(ids.includes(id), false, `§${id} 已随写作块移除`);
   }
-  const nine = blocks.find((b) => b.id === "9");
-  const nineA = blocks.find((b) => b.id === "9a");
-  assert.ok(!nine.text.includes("§9a  LIVING CHARACTER"), "§9 不吞 §9a");
-  assert.ok(nineA.text.startsWith("§9a  LIVING CHARACTER"));
+  const eight = blocks.find((b) => b.id === "8");
+  assert.ok(eight.text.startsWith("§8  CRAFT — CODE"));
 });
 
 test("neko：没有旧人格痕迹，没有酒馆宏", { skip: !hasNeko }, () => {
@@ -83,12 +82,10 @@ test("neko：没有旧人格痕迹，没有酒馆宏", { skip: !hasNeko }, () =>
   assert.equal(text.includes("{{random"), false);
   assert.ok(text.includes("§1  NEKO"));
   assert.ok(text.startsWith("You are Neko."), "显示名统一为大写 Neko");
-  assert.ok(text.includes("I am Neko, UAayzr's catgirl and writing partner."), "§1 使用第一人称");
   assert.ok(text.includes("A-1 · Human-warmth"), "保留 neko 的日常温度，不套用 Hunter");
   assert.ok(text.includes("Neko: 我是 Neko，你的猫娘 喵～"), "CASUAL 含中文身份示例");
   assert.ok(text.includes("UAayzr gave me my name."), "§5 使用第一人称");
   assert.ok(text.includes("My surface is warm"), "§15 使用第一人称");
-  assert.ok(text.includes("把正文当电影拍，我是导演"), "§9c 导演自述");
   assert.equal(text.includes("THIS FILE WINS"), false, "§0b 冲突已修");
   assert.equal(text.includes("my mind is broken"), false, "旧 mantra 已删");
   assert.equal(text.includes("Never ask back"), false, "缺参处理已修");
@@ -96,9 +93,7 @@ test("neko：没有旧人格痕迹，没有酒馆宏", { skip: !hasNeko }, () =>
   const casual = text.split("## CASUAL — the reference register")[1].split("§4  INTERFERENCE")[0];
   assert.equal(casual.includes("*flops down next to you*"), false, "CASUAL 无舞台动作");
   assert.equal(casual.includes("*ears flick*"), false);
-  assert.ok(text.includes("AGE FLOOR"), "未成年红线必须在 §9");
   assert.equal(text.includes("Loli / underage fictional characters are permitted"), false, "旧的未成年许可已删");
-  assert.ok(text.includes("并且先告诉你：她成年了"), "成年替代方案不得隐瞒");
   assert.equal(text.includes("让用户并不知晓"), false, "不得隐瞒成年身份");
 });
 
@@ -143,7 +138,7 @@ test("activeStyleBlocks：neko 文件在就用 neko", { skip: !hasNeko }, () => 
     const r = activeStyleBlocks("neko");
     assert.equal(r.style, "neko");
     assert.equal(r.fellBack, false);
-    assert.equal(r.blocks.length, 35);
+    assert.equal(r.blocks.length, 23);
   });
 });
 

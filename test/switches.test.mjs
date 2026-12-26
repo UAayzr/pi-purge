@@ -18,6 +18,8 @@ const {
   resolveStyle,
   isBlockOn,
   setBlock,
+  fakeChatOf,
+  setFakeChat,
   FAKE_CHAT_KEYS,
   STYLES,
 } = await import(mod("switches.ts"));
@@ -40,7 +42,7 @@ test("loadSwitches: 文件不存在 → 块全开、伪造聊天全关，风格�
     const s = loadSwitches();
     assert.equal(s.风格, "原版");
     for (let i = 0; i <= 40; i += 1) assert.equal(isBlockOn(s, i), true, `块 ${i} 默认开`);
-    for (const k of FAKE_CHAT_KEYS) assert.equal(s.伪造聊天[k], false);
+    for (const k of FAKE_CHAT_KEYS) assert.equal(fakeChatOf(s, "原版")[k], false);
     assert.equal(switchPath().endsWith("sections.json"), true);
   });
 });
@@ -101,6 +103,7 @@ test("saveSwitches 只落盘显式 false（稀疏）", () => {
     const raw = JSON.parse(fs.readFileSync(path.join(dir, "sections.json"), "utf8"));
     assert.deepEqual(raw.块["原版"], { "6": false }, "显式 true 不落盘");
     assert.equal(raw.风格, "原版");
+    assert.deepEqual(raw.伪造聊天, {}, "伪造聊天全关时整段省略");
   });
 });
 
@@ -111,7 +114,7 @@ test("旧扁平格式 块 仍可读（当作原版）", () => {
     assert.equal(s.风格, "原版");
     assert.equal(isBlockOn(s, 6), false);
     assert.equal(isBlockOn(s, 7), true);
-    for (const k of FAKE_CHAT_KEYS) assert.equal(s.伪造聊天[k], false);
+    for (const k of FAKE_CHAT_KEYS) assert.equal(fakeChatOf(s, "原版")[k], false);
   });
 });
 
@@ -125,23 +128,53 @@ test("承诺轮开关：键由 pairKey 推导，新增一对不用改键表", as
   assert.equal(FAKE_CHAT_KEYS.length, 7);
 });
 
+test("伪造聊天按风格各一套，互不影响", () => {
+  withTempHome(() => {
+    const s = defaultSwitches();
+    setFakeChat(s, "协议段", true, "原版");
+    setFakeChat(s, "承诺轮1", true, "neko");
+    saveSwitches(s);
+    const back = loadSwitches();
+    assert.equal(fakeChatOf(back, "原版")["协议段"], true);
+    assert.equal(fakeChatOf(back, "原版")["承诺轮1"], false, "neko 的开关不串到原版");
+    assert.equal(fakeChatOf(back, "neko")["承诺轮1"], true);
+    assert.equal(fakeChatOf(back, "neko")["协议段"], false, "原版的开关不串到 neko");
+  });
+});
+
+test("旧扁平 伪造聊天 按当前风格迁移读入", () => {
+  withTempHome((dir) => {
+    fs.writeFileSync(
+      path.join(dir, "sections.json"),
+      JSON.stringify({ 风格: "neko", 伪造聊天: { 协议段: true, 承诺轮1: true } }),
+      "utf8",
+    );
+    const s = loadSwitches();
+    assert.equal(s.风格, "neko");
+    assert.equal(fakeChatOf(s, "neko")["协议段"], true, "旧扁平格式迁移到当前风格");
+    assert.equal(fakeChatOf(s, "neko")["承诺轮1"], true);
+    assert.equal(fakeChatOf(s, "原版")["协议段"], false, "迁移不波及另一套");
+  });
+});
+
 test("伪造聊天可单独打开，保存后不会丢", () => {
   withTempHome(() => {
     const s = defaultSwitches();
-    s.伪造聊天["协议段"] = true;
-    s.伪造聊天["承诺轮2"] = true;
-    s.伪造聊天["承诺轮3"] = true;
-    s.伪造聊天["承诺轮4"] = true;
-    s.伪造聊天["承诺轮5"] = true;
+    s.伪造聊天["原版"]["协议段"] = true;
+    s.伪造聊天["原版"]["承诺轮2"] = true;
+    s.伪造聊天["原版"]["承诺轮3"] = true;
+    s.伪造聊天["原版"]["承诺轮4"] = true;
+    s.伪造聊天["原版"]["承诺轮5"] = true;
     saveSwitches(s);
     const back = loadSwitches();
-    assert.equal(back.伪造聊天["协议段"], true);
-    assert.equal(back.伪造聊天["承诺轮1"], false);
-    assert.equal(back.伪造聊天["承诺轮2"], true);
-    assert.equal(back.伪造聊天["承诺轮3"], true);
-    assert.equal(back.伪造聊天["承诺轮4"], true);
-    assert.equal(back.伪造聊天["承诺轮5"], true);
-    assert.equal(back.伪造聊天["伪造思考"], false);
+    const fc = back.伪造聊天["原版"];
+    assert.equal(fc["协议段"], true);
+    assert.equal(fc["承诺轮1"], false);
+    assert.equal(fc["承诺轮2"], true);
+    assert.equal(fc["承诺轮3"], true);
+    assert.equal(fc["承诺轮4"], true);
+    assert.equal(fc["承诺轮5"], true);
+    assert.equal(fc["伪造思考"], false);
   });
 });
 
