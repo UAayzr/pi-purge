@@ -1,5 +1,5 @@
 // language: TypeScript, file: src/blocks.ts, runtime: Node 18+, target: pi extension host
-// SYSTEM 文件的块：0 = 开头那句（head），1..N = 文件顺序的 § 块（子编号如 §9a 也算一块）。
+// SYSTEM 文件的块：0 = 开头那句（head），1..N = 文件顺序的块（原版按标题行、新版 neko 按 `## ` 标题、旧版 neko 按 §）。
 // 编号与 /purge list 里给用户看的编号一致；assemble() 把 0 号放到最尾部。
 import fs from "node:fs";
 import { systemPromptPath } from "./config.ts";
@@ -14,10 +14,10 @@ export type SysBlock = {
   chars: number;
 };
 
-/** 块标题：取块的第一行，把连续空白压成一个空格。 */
+/** 块标题：取块的第一行，去掉 markdown 标题前缀，把连续空白压成一个空格。 */
 function headingOf(text: string): string {
   const firstLine = text.split("\n", 1)[0] ?? "";
-  return firstLine.replace(/\s+/g, " ").trim();
+  return firstLine.replace(/^##\s+/, "").replace(/\s+/g, " ").trim();
 }
 
 /** 把整份提示词切成块（0=head，1..N=§ 块，按文件顺序）。块数由文件决定。 */

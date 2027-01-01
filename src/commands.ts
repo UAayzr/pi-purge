@@ -155,7 +155,7 @@ function resolveTarget(token: string, blocks: SysBlock[]): Target | null {
     return { kind: "fake", key: fakeKey };
   }
 
-  // §6 或 6 这种写法：按块 id 精确匹配。
+  // §CAP 或 CAP 这种写法：按块 id 精确匹配。
   let bareId = text;
   if (text.startsWith("§")) {
     bareId = text.slice(1);
@@ -221,7 +221,7 @@ function helpText(): string {
     "/purge menu/菜单              交互开关板（同裸 /purge）",
     "/purge help/帮助              这段文字",
     "",
-    "目标可以是：块编号、§id、标题片段、protocol/协议段、pairN/承诺轮N、thinking/伪造思考",
+    "目标可以是：块编号、块 id（CAP / §CAP）、标题片段、protocol/协议段、pairN/承诺轮N、thinking/伪造思考",
   ].join("\n");
 }
 
@@ -277,7 +277,7 @@ function applyTargets(
   if (out.length === 0) {
     out.push(
       "没有可操作的开关。",
-      "目标写法：块编号、§id、标题片段、protocol/协议段、pairN/承诺轮N、thinking/伪造思考",
+      "目标写法：块编号、块 id（CAP / §CAP）、标题片段、protocol/协议段、pairN/承诺轮N、thinking/伪造思考",
       "不打参数直接 /purge 可以打开开关板。",
     );
   }

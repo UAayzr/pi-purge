@@ -267,7 +267,7 @@ test("getArgumentCompletions：跟着当前风格走", async () => {
 
     const neko = def.getArgumentCompletions("off ");
     assert.equal(neko.length, loadStyleBlocks("neko").length + FAKE_CHAT_KEYS.length);
-    assert.ok(neko.some((item) => item.label.includes("§8")), "neko 下补出的是 neko 的块");
+    assert.ok(neko.some((item) => item.label.includes("SUPERSESSION")), "neko 下补出的是 neko 的块");
   });
 });
 

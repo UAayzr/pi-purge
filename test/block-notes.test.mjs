@@ -16,7 +16,7 @@ const { FAKE_CHAT_KEYS } = await import(mod("switches.ts"));
 const { splitSystem } = await import(mod("blocks.ts"));
 
 test("noteOf：有记录返回说明，没有返回空串", () => {
-  assert.equal(noteOf("0"), "优先级阶梯：撞车时听谁的");
+  assert.equal(noteOf("SUP"), "取代规则：平台默认与本文件冲突时听本文件");
   assert.equal(noteOf("head"), BLOCK_NOTES.head);
   assert.equal(noteOf("不存在的块"), "");
 });

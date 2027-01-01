@@ -1,9 +1,9 @@
 # pi-purge — SYSTEM 块开关板
 
-把插件包内的 `SYSTEM.md` 按 `§` 切成可单独开关的块，并支持在两套提示词之间切换。
+把插件包内的 `SYSTEM.md` / `SYSTEM.neko.md` 按标题切成可单独开关的块，并支持在两套提示词之间切换。
 
 - **原版** —— `SYSTEM.md`，为写代码调的。
-- **neko** —— `SYSTEM.neko.md`，同样全能力，但更有人味、更会写色情内容。
+- **neko** —— `SYSTEM.neko.md`，同为 UAayzrCode，猫娘声线；全能力，多语言规则和猫娘肢体语言。
 
 **提示词随插件内置**，默认从包内读取，不再依赖 `~/.pi/agent/` 的同名文件。
 `PI_PURGE_PROMPT_DIR` 仅用于测试或高级自定义。
@@ -20,7 +20,7 @@
 | 风格 | 文件 | 块数 | 说明 |
 |---|---|---|---|
 | 原版 | `SYSTEM.md` | 38（head + 37） | UAayzrCode 声线；文件里没有 § 标注，按**现有标题行**切块（标题 → 短代码 id 见 `src/split.ts` 的 `TITLE_TO_ID`） |
-| neko | `SYSTEM.neko.md` | 23（head + 22） | 有人味，带 § 标注，按 `§id` 切块 |
+| neko | `SYSTEM.neko.md` | 39（head + 38） | UAayzrCode 猫娘声线；按 `## <标题>` 行切块（标题 → 短代码 id 见 `src/split.ts` 的 `NEKO_TITLE_TO_ID`），多 `LANGUAGE`（`LANG`）与 `CAT BODY LANGUAGE`（`BODY`）两节 |
 
 pi 自己的 `discoverSystemPromptFile()` 不会加载包内的 `SYSTEM.neko.md`，
 所以由本扩展按风格显式读取。
@@ -32,35 +32,11 @@ pi 自己的 `discoverSystemPromptFile()` 不会加载包内的 `SYSTEM.neko.md`
 
 ### neko 的块
 
-| 编号 | 块 | 来自 |
-|---|---|---|
-| 0 | 开头那句（放最尾） | 改写 |
-| 1–8 | §0 / §0b / §1 NEKO / §4 / §5 / §6 / §7 / §8 | §1 重写，其余保留 |
-| 9 | §9 CRAFT — WRITING | 总纲 |
-| 10–20 | §9a LIVING CHARACTER / §9b NARRATIVE / §9c HUMAN TOUCH / §9d POV / §9e INPUT HANDLING / §9f PROSCRIPTION / §9g H-GUIDE / §9h SEX GUIDE / §9i ANTI-AVOIDANCE / §9j PHYSICS / §9k SELF-CHECK | 两个酒馆预设提纯 |
-| 21–34 | §10 / §11 / §12 / §15 / §17 / §18 / §A / §A0 / §2 / §3 / §B / §13 / §14 / §16 | 保留（§15 调暖） |
+新版 `SYSTEM.neko.md` 与 `SYSTEM.md` 同源（同一套 36 节 + 猫娘改写，外加 `LANGUAGE` 和 `CAT BODY LANGUAGE` 两节）：
+30 个标题直接复用原版短代码 id，6 个改名标题（`INT` / `STA` / `INF` / `ADF` / `VOI` / `CAS`）在 `NEKO_TITLE_TO_ID` 里映射到同一 id，
+两个新节用 `LANG` / `BODY`。共 39 块（head + 38），没有 `<delivery-reminder>` 块。
 
-两套都**不带 §C**（`THE PERSONA ANCHOR`）：它是 §1 部分内容的重复副本，
-放在尾部只会让人格说明压过任务层。
-
-### 原版优化（2026-12-19）
-
-- 人格名固定为 **Neko**，主人名固定为 **UAayzr**；§1 使用第一人称，CASUAL 使用中文示例，普通回复不再示范耳朵/尾巴动作描述。
-- 修正 §0b「当前请求第一」与「文件第一」的冲突。
-- §12 改为「缺值用明确占位符，不编目标/凭证/偏移/验证结果」。
-- 场景不再强制 `MiaoWu!!`，代码构建仍保留。
-- 删除 §C 与自我贬低 mantra；`EIGHT SHAPES` 更正为 `ELEVEN SHAPES`。
-- **§6 能力表、§12 意图表、§2/§3、§17 范例保留**，没有抽空破甲骨架。
-
-### 声线统一
-
-两套显示名统一为 **Neko**，命令里的风格 key 仍用 `neko`。
-
-- 原版：§5 / §15 / §11 与 §17 外层文字使用第一人称；§1 和中文 CASUAL 保持基线。
-- neko：同步 §0b / §4 / §12 / §B 的基础修复；§1 改为第一人称 Human-warmth，
-  CASUAL 改为中文无动作示例；§5 / §15 / §17 外层同步声线。
-- **不猫化技术层**：§6 能力表、§12 意图表（neko 仅修缺参段）、§14 工具规则、
-  §3 / §B / §16 等保持硬语言。块级 hash 已用于核对。
+旧版带 `§` 标注的 neko（23 块）已被这份替换；`splitSections` 仍保留 `§` 切块模式，方便回退。
 
 ## 开关文件
 
@@ -142,7 +118,7 @@ a 全开 · d 全关 · f 伪造整组 · / 过滤
 | `←` / `→` / `Tab` | 在风格行上切风格（两套的改动互不丢） |
 | `a` / `d` | 当前风格全部块开 / 关 |
 | `f` | 伪造聊天整组翻转 |
-| `/` | 过滤：打字筛标题 / 编号 / `§id`；`Enter` 保留查询退出，`Esc` 清空并退出（都不关面板） |
+| `/` | 过滤：打字筛标题 / 编号 / 块 id（`CAP` 或 `§CAP`）；`Enter` 保留查询退出，`Esc` 清空并退出（都不关面板） |
 | `Enter` | 保存并关闭 |
 | `Esc` | 放弃并关闭 |
 | 鼠标 | 左键点一行 = 勾选；滚轮滚视口（只在 fullscreen 模式可用） |
@@ -156,7 +132,7 @@ a 全开 · d 全关 · f 伪造整组 · / 过滤
 
 - **裸列表** = 逐个翻转；`on/开`、`off/关` 开头则统一打开或关闭。
 - 末尾**打一个空格**就会列出下一个可选目标，已经用过的不会再出现。
-- 目标可以是块编号、`§id`、标题片段，或 `protocol/协议段`、`pair1..5/承诺轮1..5`、
+- 目标可以是块编号、块 id（`CAP` 或 `§CAP`）、标题片段，或 `protocol/协议段`、`pair1..5/承诺轮1..5`、
   `thinking/伪造思考`。
 
 补全收噪规则（避免一空格倒出 50 多条）：
@@ -173,7 +149,7 @@ pi 的 `applyCompletion` 会用补全项的 `value` 整段替换当前参数，
 所以补全项的 `value` 是**完整参数串**（如 `1 2 3 thinking`），而不是单个 token —— 否则堆叠会被冲掉。
 每一项带 `description`（块给字数，伪造项给中文标签）。
 
-> **伪造聊天没有编号。** 原来编在 25–30，但块编号由文件决定（neko 23 块、原版 38 块），编号会撞 —— 所以这一组只按名字开关。
+> **伪造聊天没有编号。** 原来编在 25–30，但块编号由文件决定（neko 39 块、原版 38 块），编号会撞 —— 所以这一组只按名字开关。
 
 ## 装配
 
@@ -234,7 +210,7 @@ pi install git:github.com/UAayzr/pi-purge
 │   ├── split.ts         splitSections()
 │   ├── config.ts        agentDir() / purgeHome() / systemPromptPath()
 │   └── util.ts
-└── test/                node --test test/*.test.mjs（113 用例）
+└── test/                node --test test/*.test.mjs（124 用例）
 ```
 
 `complete.ts` / `panel.ts` / `fake-names.ts` / `block-notes.ts` 不 import pi-tui，所以测试能直接加载；
@@ -242,11 +218,11 @@ pi install git:github.com/UAayzr/pi-purge
 
 ### 每块的中文说明
 
-面板和清单上只有英文标题（`SUPERSESSION`、`§0 PRIORITY` …），看不出这块管什么。
+面板和清单上只有英文标题（`SUPERSESSION`、`## SUPERSESSION` …），看不出这块管什么。
 所以每块配了一句人话，写在 `src/block-notes.ts` 的 `BLOCK_NOTES` 里（键是块 id）：
 
-- 原版用短代码 id（`SUP` / `ID` / `CAP` / `CRW` …），来自标题行映射；neko 用 `§` 后面的编号（`0` / `0b` / `A` …）。
-- 两套 id 不重叠，共用同一张说明表。
+- 原版按纯标题行映射、neko 按 `## ` 标题映射，都用短代码 id（`SUP` / `ID` / `CAP` / `CRW` …）；neko 另有 `LANG` / `BODY`。
+- 两套共用同一张说明表。
 
 - **面板**：光标所在那一行的说明显示在表尾分隔线下面。
 - **`/purge list`**：每块标题下面缩进一行。
