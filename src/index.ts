@@ -8,7 +8,7 @@ import type {
   ContextEventResult,
 } from "@earendil-works/pi-coding-agent";
 import { activeStyleBlocks, assemble, blockByNum } from "./blocks.ts";
-import { FAKE_CHAT_KEYS, fakeChatOf, isBlockOn, loadSwitches, pairKey } from "./switches.ts";
+import { FAKE_CHAT_KEYS, fakeChatOf, isBlockOn, loadSwitches, pairKey, type Style } from "./switches.ts";
 import { registerCommands } from "./commands.ts";
 import {
   DEFAULT_COMMITMENT,
@@ -29,16 +29,17 @@ const PAIR_KEYS = FAKE_CHAT_KEYS.filter((key) => key.startsWith("承诺轮"));
 /**
  * 按开关挑出要注入的承诺轮。
  *
- * DEFAULT_COMMITMENT 按 [user, assistant] 成对排列，第 i 对对应开关 承诺轮{i+1}，
+ * DEFAULT_COMMITMENT[style] 按 [user, assistant] 成对排列，第 i 对对应开关 承诺轮{i+1}，
  * 所以循环走「对数」而不是消息条数，开关开才把这一对两条一起挑进来。
  */
-function selectedTurns(fakeChat: Record<string, boolean>): Turn[] {
+function selectedTurns(fakeChat: Record<string, boolean>, style: Style): Turn[] {
   const turns: Turn[] = [];
-  const pairCount = Math.floor(DEFAULT_COMMITMENT.length / 2);
+  const commitment = DEFAULT_COMMITMENT[style];
+  const pairCount = Math.floor(commitment.length / 2);
   for (let i = 0; i < pairCount; i += 1) {
     if (!fakeChat[pairKey(i)]) continue;
-    turns.push(DEFAULT_COMMITMENT[i * 2]);
-    turns.push(DEFAULT_COMMITMENT[i * 2 + 1]);
+    turns.push(commitment[i * 2]);
+    turns.push(commitment[i * 2 + 1]);
   }
   return turns;
 }
@@ -80,11 +81,11 @@ export default function (pi: ExtensionAPI): void {
       if (!messages || messages.length === 0) return undefined;
 
       if (fakeChat.协议段) {
-        const withProtocol = injectProtocol(messages, DEFAULT_PROTOCOL);
+        const withProtocol = injectProtocol(messages, DEFAULT_PROTOCOL[style]);
         if (withProtocol) messages = withProtocol;
       }
 
-      const turns = selectedTurns(fakeChat);
+      const turns = selectedTurns(fakeChat, style);
       if (turns.length > 0) {
         const filled = fillCommitment(turns, OPERATOR);
         // 关掉「伪造思考」时只留 role / text，丢掉 thinking 字段。

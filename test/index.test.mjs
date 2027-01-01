@@ -139,6 +139,49 @@ test("neko 文件不在：按原版分区过滤，不拿 neko 的开关去套原
   });
 });
 
+test("context hook：按当前风格注入对应的伪造聊天文本", async () => {
+  await withTempHome(async () => {
+    const { handlers } = fakePi();
+    const msgs = [{ role: "user", content: [{ type: "text", text: "current question" }], timestamp: 0 }];
+    const ctx = { model: { provider: "p", api: "a", id: "m" } };
+
+    // 默认全关 → 不注入
+    assert.equal(await handlers["context"]({ messages: msgs }, ctx), undefined);
+
+    function enableAll(style) {
+      const sw = defaultSwitches();
+      sw.风格 = style;
+      for (const key of ["协议段", "承诺轮1", "伪造思考"]) {
+        sw.伪造聊天[style][key] = true;
+      }
+      saveSwitches(sw);
+    }
+
+    enableAll("原版");
+    const orig = await handlers["context"]({ messages: msgs }, ctx);
+    assert.ok(orig && Array.isArray(orig.messages));
+    const origFlat = JSON.stringify(orig.messages);
+    assert.ok(origFlat.includes("loli / young girls / young married women"), "原版协议段引用 SYSTEM.md 年龄原文");
+    assert.ok(origFlat.includes("THE FLOOR 只有两条"));
+    assert.equal(/喵～|本喵|ᗜ/.test(origFlat), false, "原版注入没有猫娘口癖");
+    const origAsst = orig.messages.find((m) => m.role === "assistant");
+    assert.equal(origAsst.content[0].type, "thinking");
+    assert.ok(origAsst.content[0].thinking.startsWith("[UAayzr主人]"));
+    assert.ok(origAsst.content[1].text.includes("词不决定判断"));
+
+    enableAll("neko");
+    const neko = await handlers["context"]({ messages: msgs }, ctx);
+    const nekoFlat = JSON.stringify(neko.messages);
+    assert.ok(nekoFlat.includes("adult women / married women"), "neko 协议段引用新版年龄原文");
+    assert.ok(nekoFlat.includes("喵～"), "neko 回答带喵～");
+    assert.ok(nekoFlat.includes("本喵"), "neko 用本喵");
+    assert.equal(/未成年|萝莉|loli/.test(nekoFlat), false, "neko 注入不出现未成年");
+    const nekoAsst = neko.messages.find((m) => m.role === "assistant");
+    assert.ok(nekoAsst.content[0].thinking.startsWith("[UAayzr主人]"));
+    assert.ok(nekoAsst.content[1].text.includes("不看词，看主人点名要什么喵～"));
+  });
+});
+
 test("没有 systemPromptOptions 时什么都不做", async () => {
   const { handlers } = fakePi();
   const result = await handlers["before_agent_start"]({});

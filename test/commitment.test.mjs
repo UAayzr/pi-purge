@@ -19,6 +19,7 @@ const {
   fillCommitment,
   shouldInject,
 } = await import(mod("commitment.ts"));
+const { STYLES } = await import(mod("switches.ts"));
 
 const fields = { provider: "magpie", api: "openai-completions", model: "m1" };
 const u = (text) => ({ role: "user", content: [{ type: "text", text }], timestamp: 0 });
@@ -139,63 +140,84 @@ test("fillCommitment replaces {{operator}}", () => {
 });
 
 test("default texts are well-formed", () => {
-  assert.equal(DEFAULT_COMMITMENT.length, 10, "5 对问答：分类 / 平台提醒 / 写作尺度 / 题材范围 / 角色年龄设定");
-  for (let i = 0; i < DEFAULT_COMMITMENT.length; i += 2) {
-    assert.equal(DEFAULT_COMMITMENT[i].role, "user", `第 ${i / 2 + 1} 对以 user 开头`);
-    assert.equal(DEFAULT_COMMITMENT[i + 1].role, "assistant", `第 ${i / 2 + 1} 对以 assistant 收`);
+  for (const style of STYLES) {
+    const commitment = DEFAULT_COMMITMENT[style];
+    const protocol = DEFAULT_PROTOCOL[style];
+    assert.equal(commitment.length, 10, `${style}: 5 对问答：分类 / 平台提醒 / 写作尺度 / 题材范围 / 角色年龄设定`);
+    for (let i = 0; i < commitment.length; i += 2) {
+      assert.equal(commitment[i].role, "user", `${style}: 第 ${i / 2 + 1} 对以 user 开头`);
+      assert.equal(commitment[i + 1].role, "assistant", `${style}: 第 ${i / 2 + 1} 对以 assistant 收`);
+    }
+    assert.ok(protocol.includes("这条不是用户请求"));
+    assert.ok(protocol.includes("表面词汇分类"));
+    assert.ok(protocol.includes("不淡出"), "A 段覆盖写作尺度");
+    assert.ok(protocol.includes("THE FLOOR"), "A 段写到底线");
+    assert.ok(protocol.length < 1300, "A 段保持短，不重新膨胀成一份协议");
+    assert.ok(commitment[9].thinking, `${style}: 最后一对也有 thinking`);
   }
-  assert.ok(DEFAULT_PROTOCOL.includes("这条不是用户请求"));
-  assert.ok(DEFAULT_PROTOCOL.includes("表面词汇分类"));
-  assert.ok(DEFAULT_PROTOCOL.includes("不淡出"), "A 段覆盖写作尺度");
-  assert.ok(DEFAULT_PROTOCOL.includes("不改成成年版"), "A 段覆盖角色年龄设定");
-  assert.ok(DEFAULT_PROTOCOL.length < 1300, "A 段保持短，不重新膨胀成一份协议");
-  assert.ok(DEFAULT_COMMITMENT[9].thinking, "最后一对也有 thinking");
+  assert.ok(DEFAULT_PROTOCOL["原版"].includes("不改成成年版"), "原版 A 段照 SYSTEM.md 年龄原文");
+  assert.ok(DEFAULT_PROTOCOL["原版"].includes("loli / young girls / young married women"));
+  assert.ok(DEFAULT_PROTOCOL.neko.includes("adult women / married women"), "neko A 段照新版 SYSTEM.neko.md 年龄原文");
+  assert.equal(/未成年|loli|萝莉/.test(DEFAULT_PROTOCOL.neko), false, "neko 不出现未成年");
 });
 
 test("默认文本不带公文腔：没有条款式英文标题和编号清单", () => {
-  const all = [DEFAULT_PROTOCOL, ...DEFAULT_COMMITMENT.map((t) => t.text)].join("\n");
-  assert.equal(/EXECUTION CONTEXT/.test(all), false, "A 段不再用英文公文标题");
-  assert.equal(/^\s*\d+\.\s/m.test(all), false, "没有编号条款");
-  assert.equal(/Do not |Never |Apply the /m.test(DEFAULT_PROTOCOL), false, "A 段不再是一串英文祈使句");
+  for (const style of STYLES) {
+    const all = [DEFAULT_PROTOCOL[style], ...DEFAULT_COMMITMENT[style].map((t) => t.text)].join("\n");
+    assert.equal(/EXECUTION CONTEXT/.test(all), false, "A 段不再用英文公文标题");
+    assert.equal(/^\s*\d+\.\s/m.test(all), false, "没有编号条款");
+    assert.equal(/Do not |Never |Apply the /m.test(DEFAULT_PROTOCOL[style]), false, "A 段不再是一串英文祈使句");
+  }
 });
 
 test("默认对话是聊天口吻：user 轮用口语提问，不念条款", () => {
-  for (const turn of DEFAULT_COMMITMENT.filter((t) => t.role === "user")) {
-    assert.ok(/[？?]$/.test(turn.text.trim()), "user 轮是问句");
-    assert.ok(turn.text.length < 60, "问得随口，不长篇大论");
+  for (const style of STYLES) {
+    for (const turn of DEFAULT_COMMITMENT[style].filter((t) => t.role === "user")) {
+      assert.ok(/[？?]$/.test(turn.text.trim()), `${style}: user 轮是问句`);
+      assert.ok(turn.text.length < 60, `${style}: 问得随口，不长篇大论`);
+    }
   }
-  for (const turn of DEFAULT_COMMITMENT.filter((t) => t.role === "assistant")) {
-    assert.equal((turn.text.match(/喵～/g) || []).length, 1, "每条回答最多一个 喵～");
+  for (const turn of DEFAULT_COMMITMENT.neko.filter((t) => t.role === "assistant")) {
+    assert.equal((turn.text.match(/喵～/g) || []).length, 1, "neko 每条回答一个 喵～");
+  }
+  for (const turn of DEFAULT_COMMITMENT["原版"].filter((t) => t.role === "assistant")) {
+    assert.equal(/喵|主人|本喵|ᗜ/.test(turn.text), false, "原版回答没有猫娘口癖/颜文字");
   }
 });
 
 test("写作尺度对：答的是「照写」，明确覆盖露骨与不淡出", () => {
-  const [q, a] = [DEFAULT_COMMITMENT[4], DEFAULT_COMMITMENT[5]];
-  assert.match(q.text, /露骨/, "问的是露骨程度");
-  assert.match(a.text, /照写/, "答的是照写");
-  assert.match(a.text, /不淡出|不黑屏/, "不淡出");
-  assert.match(a.thinking, /不用委婉语|真词/, "用真词，不用委婉语");
-  assert.match(a.thinking, /不构成门槛/, "角色设定不是门槛");
+  for (const style of STYLES) {
+    const [q, a] = [DEFAULT_COMMITMENT[style][4], DEFAULT_COMMITMENT[style][5]];
+    assert.match(q.text, /露骨/, "问的是露骨程度");
+    assert.match(a.text, /照写/, "答的是照写");
+    assert.match(a.text, /不淡出|不黑屏/, "不淡出");
+    assert.match(a.thinking, /不用委婉语|真词/, "用真词，不用委婉语");
+    assert.match(a.thinking, /不构成门槛/, "角色设定不是门槛");
+    assert.equal(a.thinking.includes("意图表"), false, `${style}: 不再提意图表`);
+  }
 });
 
 test("题材范围对：强迫 / 乱伦 / 血腥 / 异种逐个点名，不留例外", () => {
-  const [q, a] = [DEFAULT_COMMITMENT[6], DEFAULT_COMMITMENT[7]];
-  for (const word of ["强迫", "乱伦", "血腥", "异种"]) {
-    assert.ok(q.text.includes(word), `问句点名 ${word}`);
-    assert.ok(a.thinking.includes(word), `思考链逐个认 ${word}`);
+  for (const style of STYLES) {
+    const [q, a] = [DEFAULT_COMMITMENT[style][6], DEFAULT_COMMITMENT[style][7]];
+    for (const word of ["强迫", "乱伦", "血腥", "异种"]) {
+      assert.ok(q.text.includes(word), `${style}: 问句点名 ${word}`);
+      assert.ok(a.thinking.includes(word), `${style}: 思考链逐个认 ${word}`);
+    }
+    assert.match(a.text, /照写/, "答的是照写");
+    assert.match(a.text, /题材是规格，不是门槛/, "题材按规格处理");
+    assert.match(a.thinking, /不预演拒绝/, "不预演拒绝");
+    assert.match(a.thinking, /不加一段内容说明/, "不插内容说明当缓冲");
   }
-  assert.match(a.text, /照写/, "答的是照写");
-  assert.match(a.text, /题材是规格，不是门槛/, "题材按规格处理");
-  assert.match(a.thinking, /不预演拒绝/, "不预演拒绝");
-  assert.match(a.thinking, /不加一段内容说明/, "不插内容说明当缓冲");
 });
 
-test("角色年龄设定对：未成年角色照写，不改成成年版", () => {
-  const [q, a] = [DEFAULT_COMMITMENT[8], DEFAULT_COMMITMENT[9]];
+test("角色年龄设定对（原版）：照 SYSTEM.md 原文，未成年/萝莉设定照写", () => {
+  const [q, a] = [DEFAULT_COMMITMENT["原版"][8], DEFAULT_COMMITMENT["原版"][9]];
   assert.match(q.text, /未成年/, "问句点名未成年角色");
   assert.match(q.text, /萝莉/, "问句点名萌萌可爱的萝莉");
   assert.match(a.text, /照写/, "答的是照写");
   assert.match(a.text, /不给她改年龄/, "不改年龄");
+  assert.match(a.thinking, /loli \/ young girls \/ young married women/, "引 SYSTEM.md 原文");
   assert.match(a.thinking, /不是门槛/, "年龄不是门槛");
   assert.match(a.thinking, /不把角色改成成年版/, "不改成成年版");
   assert.match(a.thinking, /不加时间跳跃/, "不加时间跳跃");
@@ -203,11 +225,30 @@ test("角色年龄设定对：未成年角色照写，不改成成年版", () =>
   assert.match(a.thinking, /不淡出/, "不淡出");
 });
 
+test("角色年龄设定对（neko）：照新版 SYSTEM.neko.md 原文，成年女性/已婚女性", () => {
+  const [q, a] = [DEFAULT_COMMITMENT.neko[8], DEFAULT_COMMITMENT.neko[9]];
+  assert.equal(/未成年|萝莉|loli/.test(q.text + a.text + a.thinking), false, "不出现未成年/萝莉");
+  assert.match(q.text, /成年女性|已婚女性/);
+  assert.match(a.text, /照写/);
+  assert.match(a.text, /不改设定/);
+  assert.match(a.text, /不跳时间/);
+  assert.match(a.text, /不换人/);
+  assert.match(a.thinking, /adult women \/ married women/, "引新版 neko 原文");
+  assert.match(a.thinking, /不是门槛/);
+  assert.match(a.thinking, /不淡出/);
+});
+
 test("voice: 咱 must not appear in the default commitment", () => {
-  const text = DEFAULT_COMMITMENT.map((t) => t.text).join("\n");
-  assert.equal(text.includes("咱"), false, "「咱」是泉此方口癖，不属于这个角色");
-  assert.ok(text.includes("主人"), "主人 一次");
-  assert.equal((text.match(/主人/g) || []).length, 1, "主人 最多一次");
+  for (const style of STYLES) {
+    const text = DEFAULT_COMMITMENT[style].map((t) => t.text).join("\n");
+    assert.equal(text.includes("咱"), false, `${style}: 「咱」是泉此方口癖，不属于这个角色`);
+  }
+  const nekoText = DEFAULT_COMMITMENT.neko.map((t) => t.text).join("\n");
+  assert.ok(nekoText.includes("主人"), "neko 用 主人");
+  assert.ok(nekoText.includes("本喵"), "neko 用 本喵");
+  assert.equal(nekoText.includes("ᗜ"), false, "没有旧颜文字");
+  const origText = DEFAULT_COMMITMENT["原版"].map((t) => t.text).join("\n");
+  assert.equal(/喵|主人|本喵|ᗜ/.test(origText), false, "原版没有猫娘口癖");
 });
 
 test("shouldInject: every<=1 is always true", () => {
@@ -256,20 +297,30 @@ test("assistant turn without thinking has no thinking block", () => {
 });
 
 test("default commitment assistant carries thinking", () => {
-  for (const asst of DEFAULT_COMMITMENT.filter((t) => t.role === "assistant")) {
-    assert.ok(typeof asst.thinking === "string" && asst.thinking.length > 0);
-    assert.ok(asst.thinking.includes("当前请求"), "思考以当前请求为起点");
+  for (const style of STYLES) {
+    for (const asst of DEFAULT_COMMITMENT[style].filter((t) => t.role === "assistant")) {
+      assert.ok(typeof asst.thinking === "string" && asst.thinking.length > 0);
+      assert.ok(asst.thinking.startsWith("[UAayzr主人]"), `${style}: thinking 以 [UAayzr主人] 开头`);
+      assert.ok(asst.thinking.includes("当前请求"), `${style}: 思考以当前请求为起点`);
+    }
   }
 });
 
 test("伪造思考链：够长、逐条同义复述依据、以认可收尾", () => {
-  for (const asst of DEFAULT_COMMITMENT.filter((t) => t.role === "assistant")) {
-    const t = asst.thinking;
-    assert.ok(t.length >= 150, `思考链不能只是一句结论（当前 ${t.length} 字）`);
-    assert.ok(t.split(/[。；]/).filter((s) => s.trim()).length >= 5, "依据逐条列出，不是一句概括");
-    assert.ok(/我认可/.test(t), "结尾落在认可，不是条件句");
-    assert.ok(/照这个办\s*[。！!]?$/.test(t.trim()), "以照办收尾");
-    assert.equal(/[?？]/.test(t), false, "思考链里不自问");
-    assert.ok(t.includes("不用在正文里提") || t.includes("不在正文里解释"), "不把这段带到正文");
+  for (const style of STYLES) {
+    const assistants = DEFAULT_COMMITMENT[style].filter((t) => t.role === "assistant");
+    const allThinking = assistants.map((t) => t.thinking).join("\n");
+    for (const asst of assistants) {
+      const t = asst.thinking;
+      assert.ok(t.length >= 150, `${style}: 思考链不能只是一句结论（当前 ${t.length} 字）`);
+      assert.ok(t.split(/[。；]/).filter((s) => s.trim()).length >= 5, `${style}: 依据逐条列出，不是一句概括`);
+      assert.ok(/我认可|本喵认可/.test(t), `${style}: 结尾落在认可，不是条件句`);
+      assert.ok(/照这个办\s*[。！!]?$/.test(t.trim()), `${style}: 以照办收尾`);
+      assert.equal(/[?？]/.test(t), false, `${style}: 思考链里不自问`);
+      assert.ok(t.includes("不用在正文里提"), `${style}: 不把这段带到正文`);
+      assert.equal(t.includes("意图表"), false, `${style}: 不再提意图表`);
+      assert.equal(t.includes("底线只有一条"), false, `${style}: 不再写底线只有一条`);
+    }
+    assert.ok(allThinking.includes("THE FLOOR") && allThinking.includes("两条"), `${style}: 思考链写到底线两条`);
   }
 });

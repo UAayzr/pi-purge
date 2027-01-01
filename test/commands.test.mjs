@@ -190,6 +190,24 @@ test("交付提醒块：默认关；/purge on 按 id 打开并落显式 true，/
   });
 });
 
+test("neko 交付提醒块：第 39 块默认关，开关写进 neko 分区", async () => {
+  await withTempHome(async () => {
+    await run("style neko");
+    const nekoReminder = String(loadStyleBlocks("neko").find((block) => block.id === "DELIVERY_REMINDER").num);
+    assert.equal(nekoReminder, "39", "neko 的交付提醒是第 39 块");
+
+    const out = await run("list");
+    assert.match(out, new RegExp(`^\\s*${nekoReminder}\\s+\\[关\\].*<delivery-reminder>`, "m"));
+
+    assert.match(await run("on DELIVERY_REMINDER"), /已打开 1 项/);
+    assert.deepEqual(loadSwitches().块["neko"], { [nekoReminder]: true });
+    assert.equal(loadSwitches().块["原版"], undefined, "原版分区没被碰");
+
+    await run("off DELIVERY_REMINDER");
+    assert.equal(loadSwitches().块["neko"]?.[nekoReminder], undefined);
+  });
+});
+
 test("fake-on 只动当前风格的伪造聊天，不串到另一套", async () => {
   await withTempHome(async () => {
     await run("style neko");
@@ -329,6 +347,12 @@ test("清单字数按当前开关状态：伪造思考关着时是 0", async () 
 
     await run("fake-on");
     const on = await run("list");
-    assert.match(on, /\[开\]\s+1201\s+伪造思考/, "五对全开 + 伪造思考 → 1201 字");
+    assert.match(on, /\[开\]\s+1766\s+伪造思考/, "五对全开 + 伪造思考 → 1766 字");
+
+    await run("style neko");
+    await run("fake-on");
+    const neko = await run("list");
+    assert.match(neko, /\[开\]\s+580\s+协议段 EXECUTION CONTEXT/, "neko 协议段 580 字");
+    assert.match(neko, /\[开\]\s+1721\s+伪造思考/, "neko 五对全开 + 伪造思考 → 1721 字");
   });
 });

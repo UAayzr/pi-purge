@@ -71,7 +71,7 @@ export async function openPanel(ctx: ExtensionContext, original: Switches): Prom
       // style 可能和 draft.风格 不同：风格文件不在时回落到原版，
       // 这时行来自原版，块开关也必须按原版分区读写。
       let active = activeStyleBlocks(draft.风格);
-      let rows: PanelRow[] = buildRows(draft, "", active.blocks);
+      let rows: PanelRow[] = buildRows(draft, "", active.blocks, active.style);
       let cursor = 0;
       let scroll = 0;
       let filtering = false;
@@ -106,7 +106,7 @@ export async function openPanel(ctx: ExtensionContext, original: Switches): Prom
       /** 草稿或过滤词变了之后：重建行，把光标夹回合法位置，再保证它在视口里。 */
       function rebuild(): void {
         active = activeStyleBlocks(draft.风格);
-        rows = buildRows(draft, input.getValue(), active.blocks);
+        rows = buildRows(draft, input.getValue(), active.blocks, active.style);
         cursor = clampCursor(rows, cursor);
         scroll = scrollToKeepVisible(scroll, cursor, rows.length, viewportHeight());
       }

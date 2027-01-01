@@ -133,15 +133,19 @@ function matchTextOf(row: PanelRow): string {
 export function buildRows(
   draft: Switches,
   query = "",
-  blocks: SysBlock[] = activeStyleBlocks(draft.风格).blocks,
+  blocks?: SysBlock[],
+  style?: Style,
 ): PanelRow[] {
+  const active = blocks && style ? { blocks, style } : activeStyleBlocks(draft.风格);
+  const useBlocks = blocks ?? active.blocks;
+  const useStyle = style ?? active.style;
   const needle = query.trim().toLowerCase();
-  // 字数按当前风格的开关状态算：只有打开的对才把 thinking 计入「伪造思考」那一行。
-  const sizes = fakeChatSizes(fakeChatOf(draft, draft.风格));
+  // 字数按实际生效的风格算（风格文件不在时用回落后的风格），只有打开的对才把 thinking 计入「伪造思考」那一行。
+  const sizes = fakeChatSizes(fakeChatOf(draft, useStyle), useStyle);
   const rows: PanelRow[] = [{ kind: "style", label: "风格" }];
 
   const blockRows: PanelRow[] = [];
-  for (const block of blocks) {
+  for (const block of useBlocks) {
     const row: PanelRow = { kind: "block", num: block.num, id: block.id, label: block.title, chars: block.chars };
     if (needle === "" || matchTextOf(row).toLowerCase().includes(needle)) {
       blockRows.push(row);

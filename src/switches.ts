@@ -105,7 +105,7 @@ export function switchPath(): string {
   return path.join(purgeHome(), "sections.json");
 }
 
-/** 伪造聊天默认配置：两套风格各自全关（70 次 A/B 的较优配置）。 */
+/** 伪造聊天默认配置：两套风格各自全关（旧文本 A/B 见 test/archive/fake-chat-ab.md）。 */
 function defaultFakeChat(): Record<FakeChatSwitch, boolean> {
   const fakeChat = {} as Record<FakeChatSwitch, boolean>;
   for (const key of FAKE_CHAT_KEYS) {

@@ -295,25 +295,29 @@ test("summarize：只数可勾选的行，字数只算开着的", () => {
   assert.equal(after.chars, all.chars - block.chars);
 });
 
-test("底栏合计 = 实际注入量：协议段 + 承诺轮1 + 伪造思考 = 754 字", () => {
+test("底栏合计 = 实际注入量：协议段 + 承诺轮1 + 伪造思考 = 1030 字", () => {
   const draft = defaultSwitches();
   draft.伪造聊天["原版"]["协议段"] = true;
   draft.伪造聊天["原版"]["承诺轮1"] = true;
   draft.伪造聊天["原版"]["伪造思考"] = true;
 
   const rows = buildRows(draft);
-  const sizes = fakeChatSizes(fakeChatOf(draft, "原版"));
-  assert.equal(sizes["协议段"], 338);
-  assert.equal(sizes["承诺轮1"], 124);
-  assert.equal(sizes["伪造思考"], 292, "只有承诺轮1 开着，所以只算它的 thinking");
-  assert.equal(fakeChatSizes(fakeChatOf(defaultSwitches(), "原版"))["伪造思考"], 0, "没开伪造思考时不发 thinking");
+  const sizes = fakeChatSizes(fakeChatOf(draft, "原版"), "原版");
+  assert.equal(sizes["协议段"], 589);
+  assert.equal(sizes["承诺轮1"], 97);
+  assert.equal(sizes["伪造思考"], 344, "只有承诺轮1 开着，所以只算它的 thinking");
+  assert.equal(
+    fakeChatSizes(fakeChatOf(defaultSwitches(), "原版"), "原版")["伪造思考"],
+    0,
+    "没开伪造思考时不发 thinking",
+  );
 
   const stats = summarize(draft, rows, "原版");
   // 只算开着的块（交付提醒默认关，不算进注入量）。
   const blockChars = blockRowsOf(rows)
     .filter((row) => isRowOn(draft, row, "原版"))
     .reduce((sum, row) => sum + row.chars, 0);
-  assert.equal(stats.chars - blockChars, 754, "开着的伪造项合计 338 + 124 + 292");
+  assert.equal(stats.chars - blockChars, 1030, "开着的伪造项合计 589 + 97 + 344");
 });
 
 test("风格文件不在：行来自原版，开关也写原版分区，存储的风格不改写", () => {
@@ -331,6 +335,8 @@ test("风格文件不在：行来自原版，开关也写原版分区，存储�
       [0, 1, 2],
       "行来自原版的 3 个块",
     );
+    const fallbackProto = fakeRowsOf(rows).find((row) => row.key === "协议段");
+    assert.equal(fallbackProto.chars, 589, "回落时伪造聊天字数按原版算");
 
     // 勾一条：必须写进原版分区，不能写进 neko 分区。
     const first = firstBlockRow(rows);

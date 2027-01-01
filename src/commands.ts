@@ -84,7 +84,7 @@ function activeBlocks(sw: Switches): { blocks: SysBlock[]; style: Style; fellBac
 function listText(sw: Switches): string {
   const { blocks, style, fellBack } = activeBlocks(sw);
   const fakeChat = fakeChatOf(sw, style);
-  const sizes = fakeChatSizes(fakeChat);
+  const sizes = fakeChatSizes(fakeChat, style);
   const lines: string[] = [];
   lines.push(`pi-purge 开关   风格：${style}${fellBack ? `（${sw.风格} 文件不在，已回落原版）` : ""}`);
   lines.push(`  ${switchPath()}`);
