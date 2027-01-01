@@ -107,6 +107,28 @@ test("saveSwitches 只落盘显式 false（稀疏）", () => {
   });
 });
 
+test("默认关的块：缺键视为关，显式 true 落盘并往返保留，关回默认就删键", () => {
+  withTempHome((dir) => {
+    const s = defaultSwitches();
+    assert.equal(isBlockOn(s, 37, "原版", "DELIVERY_REMINDER"), false, "缺键 → 默认关");
+    assert.equal(isBlockOn(s, 37, "原版"), true, "不传 id 按旧默认（开）");
+
+    setBlock(s, 37, true, "原版", "DELIVERY_REMINDER");
+    assert.deepEqual(s.块["原版"], { "37": true }, "打开默认关的块存显式 true");
+    assert.equal(isBlockOn(s, 37, "原版", "DELIVERY_REMINDER"), true);
+
+    saveSwitches(s);
+    const raw = JSON.parse(fs.readFileSync(path.join(dir, "sections.json"), "utf8"));
+    assert.deepEqual(raw.块["原版"], { "37": true }, "显式 true 落盘");
+    const back = loadSwitches();
+    assert.equal(isBlockOn(back, 37, "原版", "DELIVERY_REMINDER"), true, "往返保留 true");
+
+    setBlock(back, 37, false, "原版", "DELIVERY_REMINDER");
+    assert.equal(back.块["原版"]?.["37"], undefined, "关回默认 → 键被删");
+    assert.equal(isBlockOn(back, 37, "原版", "DELIVERY_REMINDER"), false);
+  });
+});
+
 test("旧扁平格式 块 仍可读（当作原版）", () => {
   withTempHome((dir) => {
     fs.writeFileSync(path.join(dir, "sections.json"), JSON.stringify({ 块: { "6": false } }), "utf8");

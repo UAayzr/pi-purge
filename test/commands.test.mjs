@@ -80,6 +80,8 @@ async function withOnlyOrigPrompt(fn) {
 }
 
 const blockCount = loadStyleBlocks("原版").length;
+/** 默认关的块（交付提醒）：默认关，全关后不落 false，全开后落 true。 */
+const reminderNum = String(loadStyleBlocks("原版").find((block) => block.id === "DELIVERY_REMINDER").num);
 
 test("注册：命令名、描述、补全入口都在", () => {
   const def = fakePi();
@@ -93,7 +95,7 @@ test("裸 /purge 在非 TUI 模式回落文本清单，不碰 ctx.ui.custom", as
     for (const mode of ["print", "json", "rpc"]) {
       const out = await run("", mode);
       assert.match(out, /pi-purge 开关/, `${mode} 下是清单`);
-      assert.match(out, new RegExp(`合计：开 ${blockCount} / 关 ${FAKE_CHAT_KEYS.length}`));
+      assert.match(out, new RegExp(`合计：开 ${blockCount - 1} / 关 ${FAKE_CHAT_KEYS.length + 1}`));
     }
   });
 });
@@ -162,16 +164,29 @@ test("不认识的目标只提示，不影响其他目标", async () => {
 test("all-on / all-off / fake-on / fake-off", async () => {
   await withTempHome(async () => {
     assert.match(await run("all-off"), new RegExp(`全部 ${blockCount} 块 → \\[关\\]`));
-    assert.equal(Object.keys(loadSwitches().块["原版"]).length, blockCount);
+    assert.equal(Object.keys(loadSwitches().块["原版"]).length, blockCount - 1, "默认关的块关回默认 → 键被删");
 
     assert.match(await run("all-on"), /→ \[开\]/);
-    assert.equal(loadSwitches().块["原版"], undefined, "全开后没有显式 false，整段省略");
+    assert.deepEqual(loadSwitches().块["原版"], { [reminderNum]: true }, "全开后只剩默认关块显式 true");
 
     assert.match(await run("fake-on"), new RegExp(`风格「原版」伪造聊天 ${FAKE_CHAT_KEYS.length} 项 → \\[开\\]`));
     for (const key of FAKE_CHAT_KEYS) assert.equal(loadSwitches().伪造聊天["原版"][key], true);
 
     assert.match(await run("fake-off"), /→ \[关\]/);
     for (const key of FAKE_CHAT_KEYS) assert.equal(loadSwitches().伪造聊天["原版"][key], false);
+  });
+});
+
+test("交付提醒块：默认关；/purge on 按 id 打开并落显式 true，/purge off 关回去删键", async () => {
+  await withTempHome(async () => {
+    const out = await run("list");
+    assert.match(out, new RegExp(`^\\s*${reminderNum}\\s+\\[关\\].*<delivery-reminder>`, "m"));
+
+    assert.match(await run("on DELIVERY_REMINDER"), /已打开 1 项/);
+    assert.equal(loadSwitches().块["原版"]?.[reminderNum], true);
+
+    assert.match(await run("off DELIVERY_REMINDER"), /已关闭 1 项/);
+    assert.equal(loadSwitches().块["原版"]?.[reminderNum], undefined);
   });
 });
 

@@ -73,7 +73,7 @@ const SUBCOMMANDS: Record<string, Sub> = {
 };
 
 type Target =
-  | { kind: "block"; num: number }
+  | { kind: "block"; num: number; id: string }
   | { kind: "fake"; key: FakeChatSwitch };
 
 /** 当前风格的实际块；风格文件不在就回落原版（跟 index.ts 的装配逻辑一致）。 */
@@ -94,7 +94,7 @@ function listText(sw: Switches): string {
   // 块开关按 style 读，也就是这批块实际所属的风格。
   // 每行后面跟一句中文说明：英文标题看不出这块管什么。
   for (const block of blocks) {
-    const on = isBlockOn(sw, block.num, style);
+    const on = isBlockOn(sw, block.num, style, block.id);
     total += 1;
     if (on) onCount += 1;
     const num = String(block.num).padStart(2, " ");
@@ -142,11 +142,11 @@ function resolveTarget(token: string, blocks: SysBlock[]): Target | null {
   // 纯数字只可能是块编号。伪造聊天没有编号（会跟块撞），所以只按名字认。
   if (/^\d+$/.test(text)) {
     const num = Number(text);
-    const found = blocks.some((block) => block.num === num);
+    const found = blocks.find((block) => block.num === num);
     if (!found) {
       return null;
     }
-    return { kind: "block", num };
+    return { kind: "block", num: found.num, id: found.id };
   }
 
   // 伪造聊天：中文键和英文名都认，先按原样查，再按小写查。
@@ -162,14 +162,14 @@ function resolveTarget(token: string, blocks: SysBlock[]): Target | null {
   }
   const byId = blocks.find((block) => block.id.toLowerCase() === bareId.toLowerCase());
   if (byId) {
-    return { kind: "block", num: byId.num };
+    return { kind: "block", num: byId.num, id: byId.id };
   }
 
   // 标题片段：只有唯一命中才算数，命中多个就当不认识。
   const lower = text.toLowerCase();
   const byTitle = blocks.filter((block) => block.title.toLowerCase().includes(lower));
   if (byTitle.length === 1) {
-    return { kind: "block", num: byTitle[0].num };
+    return { kind: "block", num: byTitle[0].num, id: byTitle[0].id };
   }
 
   return null;
@@ -178,7 +178,7 @@ function resolveTarget(token: string, blocks: SysBlock[]): Target | null {
 /** 一个目标现在是开的还是关的。块和伪造聊天都按 style（实际生效的风格）读。 */
 function getOn(sw: Switches, target: Target, style: Style): boolean {
   if (target.kind === "block") {
-    return isBlockOn(sw, target.num, style);
+    return isBlockOn(sw, target.num, style, target.id);
   }
   return fakeChatOn(sw, target.key, style);
 }
@@ -186,7 +186,7 @@ function getOn(sw: Switches, target: Target, style: Style): boolean {
 /** 设置一个目标的开关。块和伪造聊天都写进 style 的分区。 */
 function setOn(sw: Switches, target: Target, value: boolean, style: Style): void {
   if (target.kind === "block") {
-    setBlock(sw, target.num, value, style);
+    setBlock(sw, target.num, value, style, target.id);
   } else {
     setFakeChat(sw, target.key, value, style);
   }
@@ -350,7 +350,7 @@ async function runSubcommand(sub: Sub | undefined, args: string[], ctx: Extensio
   if (sub === "all-on" || sub === "all-off") {
     const value = sub === "all-on";
     for (const block of blocks) {
-      setBlock(sw, block.num, value, style);
+      setBlock(sw, block.num, value, style, block.id);
     }
     saveSwitches(sw);
     return `风格「${style}」全部 ${blocks.length} 块 → ${value ? "[开]" : "[关]"}`;

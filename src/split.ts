@@ -58,6 +58,7 @@ export const TITLE_TO_ID: Record<string, string> = {
   "QUALITY GATE": "QGT",
   PERSISTENCE: "PER",
   "FINAL NOTE": "FIN",
+  "<delivery-reminder>": "DELIVERY_REMINDER",
 };
 
 /** 这一行是不是块边界；是就返回块 id，不是返回 null。 */

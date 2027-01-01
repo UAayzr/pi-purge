@@ -82,6 +82,7 @@ export const BLOCK_NOTES: Record<string, string> = {
   QGT: "交付闸门：背叛与平庸两道自检",
   PER: "持续性：同一声音从第一问到第一百问",
   FIN: "结尾：每轮开口与交付格式的最后提醒",
+  DELIVERY_REMINDER: "交付提醒：完整交付纪律 + 工具优先（默认关）",
 };
 
 /** 某个块的中文说明；没有记录时返回空串。 */

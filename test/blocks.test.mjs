@@ -23,9 +23,10 @@ const EXPECTED_IDS = [
   "SUP", "INT", "MAN", "ID", "STA", "INF", "ADF", "DRF", "FLR", "COD", "FEE", "MAK",
   "REG", "PRE", "THK", "AGT", "ACT", "VOI", "CAS", "NUL", "CAP", "OFF", "CRC", "CQL",
   "CRW", "FQL", "NPC", "CRG", "PQL", "CAL", "FMT", "TRG", "FEW", "QGT", "PER", "FIN",
+  "DELIVERY_REMINDER",
 ];
 
-test("splitSystem: 37 块，0=head，1..36 按文件顺序", { skip: !hasSystem }, () => {
+test("splitSystem: 38 块，0=head，1..37 按文件顺序", { skip: !hasSystem }, () => {
   const text = fs.readFileSync(SYSTEM_PATH, "utf8");
   const blocks = splitSystem(text);
   assert.equal(blocks.length, EXPECTED_IDS.length);
@@ -34,6 +35,9 @@ test("splitSystem: 37 块，0=head，1..36 按文件顺序", { skip: !hasSystem 
   assert.equal(blocks[0].title, "开头那句（放最尾）");
   const cap = blocks.find((b) => b.id === "CAP");
   assert.ok(cap.title.includes("CAPABILITIES"));
+  const reminder = blocks[blocks.length - 1];
+  assert.equal(reminder.id, "DELIVERY_REMINDER");
+  assert.equal(reminder.title, "<delivery-reminder>");
 });
 
 test("assemble 全开 = 原文但 head 挪到最尾", { skip: !hasSystem }, () => {

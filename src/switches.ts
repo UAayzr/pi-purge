@@ -1,10 +1,10 @@
 // language: TypeScript, file: src/switches.ts, runtime: Node 18+, target: pi extension host
 // 开关文件：~/.pi/agent/pi-purge/sections.json
 //   风格: "原版" | "neko"                       —— 当前用哪套 SYSTEM
-//   块: { "<风格>": { "<编号>": false } }       —— 只记显式 false，缺键视为开
+//   块: { "<风格>": { "<编号>": false } }       —— 只记与默认值不同的：默认开的块记 false，默认关的块记 true
 //   伪造聊天: { "<风格>": { "<键>": true } }      —— 按风格各一套，只记显式 true，缺键视为关
 //   旧文件里扁平的 `伪造聊天: { 键: true }` 按当前风格迁移读入，下次保存即转成分层。
-// 文件不存在 / 解析失败 / 少键 → 块全开、伪造聊天全关，风格回落「原版」。
+// 文件不存在 / 解析失败 / 少键 → 块按各自默认（默认开的开、默认关的关）、伪造聊天全关，风格回落「原版」。
 //
 // 兼容旧格式：扁平的 `块: { "6": false }` 当作「原版」的；旧字段名 `人格` 当作 `风格`。
 import path from "node:path";
@@ -55,7 +55,7 @@ export function pairKey(index: number): FakeChatSwitch {
 
 export type Switches = {
   风格: Style;
-  /** 风格 → 编号 → 是否开。稀疏：只有显式 false 才落盘。 */
+  /** 风格 → 编号 → 是否开。稀疏：只记与默认值不同的值（默认开的块记 false，默认关的块记 true）。 */
   块: Record<string, Record<string, boolean>>;
   /** 风格 → 开关键 → 是否开。两套伪造聊天各自独立，互不影响。 */
   伪造聊天: Record<Style, Record<FakeChatSwitch, boolean>>;
@@ -114,7 +114,7 @@ function defaultFakeChat(): Record<FakeChatSwitch, boolean> {
   return fakeChat;
 }
 
-/** 默认配置：风格原版、块全开、伪造聊天两套全关。 */
+/** 默认配置：风格原版、块按各自默认（空表）、伪造聊天两套全关。 */
 export function defaultSwitches(): Switches {
   return {
     风格: "原版",
@@ -123,7 +123,7 @@ export function defaultSwitches(): Switches {
   };
 }
 
-/** 把 `块` 字段里的显式 false 读进 out.块。 */
+/** 把 `块` 字段里的布尔值读进 out.块（默认开的块记 false，默认关的块记 true）。 */
 function readBlockSwitches(raw: unknown, out: Switches): void {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return;
 
@@ -138,8 +138,8 @@ function readBlockSwitches(raw: unknown, out: Switches): void {
     if (!value || typeof value !== "object" || Array.isArray(value)) continue;
 
     for (const [num, on] of Object.entries(value as Record<string, unknown>)) {
-      if (on === false) {
-        (out.块[key] ??= {})[num] = false;
+      if (typeof on === "boolean") {
+        (out.块[key] ??= {})[num] = on;
       }
     }
   }
@@ -193,7 +193,7 @@ function readFakeChatSwitches(raw: unknown, out: Switches, style: Style): void {
   }
 }
 
-/** 读开关文件；块缺键视为开，伪造聊天缺键视为关，风格回落「原版」。 */
+/** 读开关文件；块缺键按各自默认（默认开的开、默认关的关），伪造聊天缺键视为关，风格回落「原版」。 */
 export function loadSwitches(): Switches {
   const out = defaultSwitches();
   const raw = readTextFile(switchPath());
@@ -224,20 +224,21 @@ export function loadSwitches(): Switches {
 }
 
 /**
- * 落盘：块只写显式 false；伪造聊天按风格分层，每套只写显式 true，缺键即关。
+ * 落盘：块只写与默认值不同的值（默认开的块写 false，默认关的块写 true）；
+ * 伪造聊天按风格分层，每套只写显式 true，缺键即关。
  * 两套风格都写，保证往返一致（loadSwitches 会给两套都填全键）。
  */
 export function saveSwitches(switches: Switches): void {
   const blocks: Record<string, Record<string, boolean>> = {};
   for (const [style, map] of Object.entries(switches.块)) {
-    const off: Record<string, boolean> = {};
+    const values: Record<string, boolean> = {};
     for (const [num, on] of Object.entries(map)) {
-      if (on === false) {
-        off[num] = false;
+      if (typeof on === "boolean") {
+        values[num] = on;
       }
     }
-    if (Object.keys(off).length > 0) {
-      blocks[style] = off;
+    if (Object.keys(values).length > 0) {
+      blocks[style] = values;
     }
   }
 
@@ -260,22 +261,40 @@ export function saveSwitches(switches: Switches): void {
 }
 
 /**
+ * 默认关的块 id：缺键视为关，显式 true 才开。
+ *
+ * 其余块默认开（缺键视为开，显式 false 才关）——默认开是块开关板的老规矩，
+ * 只有明确要求「默认关」的块才列在这里。id 不传时按默认开算。
+ */
+const DEFAULT_OFF_BLOCK_IDS: ReadonlySet<string> = new Set(["DELIVERY_REMINDER"]);
+
+/** 某个块 id 的默认开关：在默认关表里的为 false，其余为 true。 */
+function defaultBlockOn(id: string): boolean {
+  return !DEFAULT_OFF_BLOCK_IDS.has(id);
+}
+
+/**
  * 某个风格下某个块是否开。块数由文件决定，不写死上限。
  *
+ * id 用来查这一块的默认值（默认关的块缺键视为关）；不传 id 时按默认开算，和旧行为一致。
  * style 不传时用 switches.风格（用户选的那个）。
  * 风格文件不在、实际回落成另一套提示词时，调用方要把「实际生效的风格」传进来，
  * 否则会拿另一个风格的开关去套这套提示词的块。
  */
-export function isBlockOn(switches: Switches, num: number, style: Style = switches.风格): boolean {
-  return switches.块[style]?.[String(num)] !== false;
+export function isBlockOn(switches: Switches, num: number, style: Style = switches.风格, id = ""): boolean {
+  const stored = switches.块[style]?.[String(num)];
+  return stored === undefined ? defaultBlockOn(id) : stored;
 }
 
-/** 某个风格下设置某个块。style 的含义同 isBlockOn。 */
-export function setBlock(switches: Switches, num: number, value: boolean, style: Style = switches.风格): void {
+/**
+ * 某个风格下设置某个块。style / id 的含义同 isBlockOn。
+ * 稀疏写入：值和默认值相同就删键，不同才落盘（默认关的块打开时存 true）。
+ */
+export function setBlock(switches: Switches, num: number, value: boolean, style: Style = switches.风格, id = ""): void {
   const map = (switches.块[style] ??= {});
-  if (value) {
+  if (value === defaultBlockOn(id)) {
     delete map[String(num)];
   } else {
-    map[String(num)] = false;
+    map[String(num)] = value;
   }
 }

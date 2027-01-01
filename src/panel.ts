@@ -58,7 +58,7 @@ export function isTogglable(row: PanelRow): boolean {
  */
 export function isRowOn(draft: Switches, row: PanelRow, style: Style): boolean {
   if (row.kind === "block") {
-    return isBlockOn(draft, row.num, style);
+    return isBlockOn(draft, row.num, style, row.id);
   }
   if (row.kind === "fake") {
     return draft.伪造聊天[style]?.[row.key] === true;
@@ -69,7 +69,7 @@ export function isRowOn(draft: Switches, row: PanelRow, style: Style): boolean {
 /** 翻转一行。风格行和分组标题没有开关，翻转是空操作。style 的含义同 isRowOn。 */
 export function toggleRow(draft: Switches, row: PanelRow, style: Style): void {
   if (row.kind === "block") {
-    setBlock(draft, row.num, !isBlockOn(draft, row.num, style), style);
+    setBlock(draft, row.num, !isBlockOn(draft, row.num, style, row.id), style, row.id);
     return;
   }
   if (row.kind === "fake") {
@@ -81,7 +81,7 @@ export function toggleRow(draft: Switches, row: PanelRow, style: Style): void {
 export function setAllBlocks(draft: Switches, value: boolean): void {
   const { blocks, style } = activeStyleBlocks(draft.风格);
   for (const block of blocks) {
-    setBlock(draft, block.num, value, style);
+    setBlock(draft, block.num, value, style, block.id);
   }
 }
 
@@ -171,7 +171,7 @@ export function buildRows(
  * 草稿相对原配置改了几项。
  *
  * 风格算一项；伪造聊天按风格、逐个键算；块按风格、逐个编号算。
- * 块只比「是不是显式 false」——缺键和 true 都等价于开，不算改动；
+ * 块比「原始存储值」：缺键 = 默认；默认开的块存 false，默认关的块存 true，值不同算一项。
  * 伪造聊天只比「是不是显式 true」——缺键和 false 都等价于关。
  */
 export function countChanges(original: Switches, draft: Switches): number {
@@ -201,9 +201,8 @@ export function countChanges(original: Switches, draft: Switches): number {
     const after = draft.块[style] ?? {};
     const nums = new Set([...Object.keys(before), ...Object.keys(after)]);
     for (const num of nums) {
-      const wasOff = before[num] === false;
-      const isOff = after[num] === false;
-      if (wasOff !== isOff) {
+      // 块稀疏存的是「与默认值不同的值」：默认开的块存 false，默认关的块存 true，缺键 = 默认。
+      if (before[num] !== after[num]) {
         changes += 1;
       }
     }

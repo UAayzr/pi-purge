@@ -7,7 +7,7 @@ import type {
   ContextEvent,
   ContextEventResult,
 } from "@earendil-works/pi-coding-agent";
-import { activeStyleBlocks, assemble } from "./blocks.ts";
+import { activeStyleBlocks, assemble, blockByNum } from "./blocks.ts";
 import { FAKE_CHAT_KEYS, fakeChatOf, isBlockOn, loadSwitches, pairKey } from "./switches.ts";
 import { registerCommands } from "./commands.ts";
 import {
@@ -59,7 +59,11 @@ export default function (pi: ExtensionAPI): void {
     // 连原版都读不到就什么都不做，让 pi 原生默认兜底。
     if (blocks.length === 0) return;
 
-    options.customPrompt = assemble(blocks, (num) => isBlockOn(sw, num, style));
+    options.customPrompt = assemble(blocks, (num) => {
+      // 块开关按 id 判默认值（默认关的块缺键视为关），所以装配时要把块本身找出来传 id。
+      const block = blockByNum(blocks, num);
+      return block ? isBlockOn(sw, block.num, style, block.id) : true;
+    });
   });
 
   // 伪造聊天：在最后一条真实 user 之前插 协议段 + 承诺轮（每对一个独立开关）+ thinking（可选）。

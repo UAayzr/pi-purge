@@ -13,6 +13,7 @@ const mod = (name) => pathToFileURL(path.join(src, name)).href;
 
 const activate = (await import(mod("index.ts"))).default;
 const { saveSwitches, defaultSwitches } = await import(mod("switches.ts"));
+const { loadStyleBlocks } = await import(mod("blocks.ts"));
 
 /** 假 pi：抓住注册进来的事件处理器。 */
 function fakePi() {
@@ -95,6 +96,25 @@ test("关掉一个块：整块从 customPrompt 里消失", async () => {
     const prompt = await assembleNow();
     assert.equal(prompt.includes("SUPERSESSION"), false, "SUP 被关掉了");
     assert.ok(prompt.includes("INTERCEPT triggers"), "别的块还在");
+  });
+});
+
+test("交付提醒块默认关：默认装配里没有；打开后出现在 customPrompt 里、仍在 head 之前", async () => {
+  await withTempHome(async () => {
+    const offPrompt = await assembleNow();
+    assert.equal(offPrompt.includes("<delivery-reminder>"), false, "默认关");
+
+    const reminder = loadStyleBlocks("原版").find((block) => block.id === "DELIVERY_REMINDER");
+    assert.ok(reminder, "SYSTEM.md 里有交付提醒块");
+
+    const sw = defaultSwitches();
+    sw.块["原版"] = { [String(reminder.num)]: true };
+    saveSwitches(sw);
+
+    const onPrompt = await assembleNow();
+    assert.ok(onPrompt.includes("<delivery-reminder>"), "打开后出现");
+    assert.ok(onPrompt.includes("</delivery-reminder>"), "整块都在");
+    assert.ok(onPrompt.indexOf("<delivery-reminder>") < onPrompt.lastIndexOf("You are UAayzrCode."), "在 head 之前");
   });
 });
 

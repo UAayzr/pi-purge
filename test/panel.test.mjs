@@ -237,7 +237,25 @@ test("countChanges：风格、伪造聊天、块逐项计", () => {
 
   const three = newDraft(original);
   setAllBlocks(three, false);
-  assert.equal(countChanges(original, three), activeStyleBlocks(three.风格).blocks.length);
+  // 默认关的块（交付提醒）关回去 = 默认，不落键；其余块各记一个显式 false。
+  assert.equal(countChanges(original, three), activeStyleBlocks(three.风格).blocks.length - 1);
+});
+
+test("默认关的块：行默认关，勾上记显式 true 算一项改动，取消后回到默认", () => {
+  const original = defaultSwitches();
+  const draft = newDraft(original);
+  const row = blockRowsOf(buildRows(draft)).find((candidate) => candidate.id === "DELIVERY_REMINDER");
+  assert.ok(row, "交付提醒块在行里");
+  assert.equal(isRowOn(draft, row, "原版"), false, "默认关");
+
+  toggleRow(draft, row, "原版");
+  assert.equal(isRowOn(draft, row, "原版"), true);
+  assert.deepEqual(draft.块["原版"], { [String(row.num)]: true }, "开 → 存显式 true");
+  assert.equal(countChanges(original, draft), 1);
+
+  toggleRow(draft, row, "原版");
+  assert.deepEqual(draft.块["原版"], {}, "关回默认 → 键被删");
+  assert.equal(countChanges(original, draft), 0);
 });
 
 test("saveSwitches(draft) 往返：草稿决定落盘内容", () => {
@@ -265,8 +283,8 @@ test("summarize：只数可勾选的行，字数只算开着的", () => {
   const style = styleOf(draft);
   const rows = buildRows(draft);
   const all = summarize(draft, rows, style);
-  assert.equal(all.on, activeStyleBlocks(draft.风格).blocks.length);
-  assert.equal(all.off, FAKE_CHAT_KEYS.length);
+  assert.equal(all.on, activeStyleBlocks(draft.风格).blocks.length - 1, "交付提醒默认关");
+  assert.equal(all.off, FAKE_CHAT_KEYS.length + 1);
   assert.ok(all.chars > 0);
 
   const block = firstBlockRow(rows);
@@ -291,7 +309,10 @@ test("底栏合计 = 实际注入量：协议段 + 承诺轮1 + 伪造思考 = 7
   assert.equal(fakeChatSizes(fakeChatOf(defaultSwitches(), "原版"))["伪造思考"], 0, "没开伪造思考时不发 thinking");
 
   const stats = summarize(draft, rows, "原版");
-  const blockChars = blockRowsOf(rows).reduce((sum, row) => sum + row.chars, 0);
+  // 只算开着的块（交付提醒默认关，不算进注入量）。
+  const blockChars = blockRowsOf(rows)
+    .filter((row) => isRowOn(draft, row, "原版"))
+    .reduce((sum, row) => sum + row.chars, 0);
   assert.equal(stats.chars - blockChars, 754, "开着的伪造项合计 338 + 124 + 292");
 });
 
