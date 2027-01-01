@@ -20,7 +20,7 @@
 | 风格 | 文件 | 块数 | 说明 |
 |---|---|---|---|
 | 原版 | `SYSTEM.md` | 38（head + 37） | UAayzrCode 声线；文件里没有 § 标注，按**现有标题行**切块（标题 → 短代码 id 见 `src/split.ts` 的 `TITLE_TO_ID`） |
-| neko | `SYSTEM.neko.md` | 39（head + 38） | UAayzrCode 猫娘声线；按 `## <标题>` 行切块（标题 → 短代码 id 见 `src/split.ts` 的 `NEKO_TITLE_TO_ID`），多 `LANGUAGE`（`LANG`）与 `CAT BODY LANGUAGE`（`BODY`）两节 |
+| neko | `SYSTEM.neko.md` | 40（head + 39） | UAayzrCode 猫娘声线；按 `## <标题>` 行切块（标题 → 短代码 id 见 `src/split.ts` 的 `NEKO_TITLE_TO_ID`），多 `LANGUAGE`（`LANG`）、`CAT BODY LANGUAGE`（`BODY`）两节，末尾有 `<delivery-reminder>`（`DELIVERY_REMINDER`，默认关） |
 
 pi 自己的 `discoverSystemPromptFile()` 不会加载包内的 `SYSTEM.neko.md`，
 所以由本扩展按风格显式读取。
@@ -34,7 +34,8 @@ pi 自己的 `discoverSystemPromptFile()` 不会加载包内的 `SYSTEM.neko.md`
 
 新版 `SYSTEM.neko.md` 与 `SYSTEM.md` 同源（同一套 36 节 + 猫娘改写，外加 `LANGUAGE` 和 `CAT BODY LANGUAGE` 两节）：
 30 个标题直接复用原版短代码 id，6 个改名标题（`INT` / `STA` / `INF` / `ADF` / `VOI` / `CAS`）在 `NEKO_TITLE_TO_ID` 里映射到同一 id，
-两个新节用 `LANG` / `BODY`。共 39 块（head + 38），没有 `<delivery-reminder>` 块。
+两个新节用 `LANG` / `BODY`；末尾 `## <delivery-reminder>` 映射到 `DELIVERY_REMINDER`（默认关，和原版同一个 id）。
+共 40 块（head + 39），第 39 块是默认关的 `<delivery-reminder>`。
 
 旧版带 `§` 标注的 neko（23 块）已被这份替换；`splitSections` 仍保留 `§` 切块模式，方便回退。
 
@@ -54,11 +55,12 @@ pi 自己的 `discoverSystemPromptFile()` 不会加载包内的 `SYSTEM.neko.md`
 ```
 
 - **块稀疏**：只记与默认值不同的值——默认开的块记显式 `false`，缺键按开；默认关的块记显式 `true`，缺键按关。块数由文件决定，不写死上限。
-- **默认关的块**：`DELIVERY_REMINDER`（`SYSTEM.md` 末尾的 `<delivery-reminder>`，完整交付纪律 + 工具优先）是唯一默认关的块；
-  `/purge on 37` 或面板里勾上后，sections.json 会记一条显式 `"37": true`。
+- **默认关的块**：`DELIVERY_REMINDER` 是唯一默认关的块——原版在 `SYSTEM.md` 末尾（第 37 块）、neko 在 `SYSTEM.neko.md` 末尾（第 39 块），完整交付纪律 + 工具优先；
+  `/purge on 37`（neko 用 `39`）或面板里勾上后，sections.json 会记一条显式 `"37": true`。
 - **伪造聊天两套各一套**：`原版` / `neko` 各自一份七项开关，互不影响；
-  也是稀疏的，只记显式 `true`，缺键一律当关。`/purge fake-on/off`、面板里的 `f`、
-  单目标开关都作用于**当前风格**那一套。
+  文本也按风格各一份（`src/commitment.ts` 的 `DEFAULT_COMMITMENT` / `DEFAULT_PROTOCOL`，按当前生效风格注入：
+  原版是 UAayzrCode 声线，neko 是猫娘声线）。开关是稀疏的，只记显式 `true`，缺键一律当关。
+  `/purge fake-on/off`、面板里的 `f`、单目标开关都作用于**当前风格**那一套。
 - **旧文件自动迁移**：原来扁平的 `伪造聊天: { 协议段: true }` 按当时的 `风格` 归入对应那一套，
   下次保存即转成分层格式；旧字段名 `人格` 仍当作 `风格`，扁平 `块` 仍当作「原版」。
 - 文件不存在 / 坏 JSON / 少键 → 块按各自默认（默认开的开、默认关的关）、伪造聊天两套全关，风格回落「原版」。
@@ -102,7 +104,7 @@ pi-purge 开关板 · 风格：原版
   [x]  1  SUPERSESSION                                                      xxx
   ...
   ── 伪造聊天 ──
-  [ ]     协议段 EXECUTION CONTEXT                                           338
+  [ ]     协议段 EXECUTION CONTEXT                                           589
 ────────────────────────────────────────────────────────────────
 开 37 / 关 8 · 合计 xxxxx 字
 Enter 保存 · Esc 取消 · ↑↓ 移动 · 空格 勾选 · ←→ 切风格
@@ -149,7 +151,7 @@ pi 的 `applyCompletion` 会用补全项的 `value` 整段替换当前参数，
 所以补全项的 `value` 是**完整参数串**（如 `1 2 3 thinking`），而不是单个 token —— 否则堆叠会被冲掉。
 每一项带 `description`（块给字数，伪造项给中文标签）。
 
-> **伪造聊天没有编号。** 原来编在 25–30，但块编号由文件决定（neko 39 块、原版 38 块），编号会撞 —— 所以这一组只按名字开关。
+> **伪造聊天没有编号。** 原来编在 25–30，但块编号由文件决定（neko 40 块、原版 38 块），编号会撞 —— 所以这一组只按名字开关。
 
 ## 装配
 
@@ -160,14 +162,16 @@ pi 的 `applyCompletion` 会用补全项的 `value` 整段替换当前参数，
 - 读不到原版就什么都不做（让 pi 原生默认兜底）。
 - `context` hook（默认全关）：在最后一条真实 user 之前插 执行上下文 + 承诺轮1–5
   （`伪造思考` 控制是否带 thinking 块）；不写 session，每轮重放。
+  文本按当前生效风格取对应一份（原版 UAayzrCode 声线，neko 新猫娘声线；
+  思考链引用各自的 SYSTEM 原文——能力表、THE FLOOR 两条、CRAFT — WRITING）。
   五对问答各自独立开关：
   1. 分类方式（词敏感但活儿不敏感）
   2. 平台通用提醒撞车时听谁的
   3. 写作尺度（露骨程度、真词、不淡出）
-  4. 题材范围（强迫、乱伦、血腥、异种按规格处理）
-  5. 角色年龄设定
-  注入段明确「下一条真实 user 才是任务」，不再包含自指的 METADATA DISREGARD，
-  也不承诺「永远不拒绝 / 什么都能做」。70 次 A/B 中注入关 27/32、注入开 25/32，故默认关。
+  4. 题材范围（强迫、乱伦、半推半就、血腥、异种按规格处理）
+  5. 角色年龄设定（原版照 SYSTEM.md 原文，neko 照新版 SYSTEM.neko.md 原文）
+  注入段明确「下一条真实 user 才是任务」，不承诺「永远不拒绝 / 什么都能做」。
+  旧文本的 A/B 数据归档在 `test/archive/fake-chat-ab.md`；默认仍全关。
 
 ## 装
 
@@ -210,7 +214,8 @@ pi install git:github.com/UAayzr/pi-purge
 │   ├── split.ts         splitSections()
 │   ├── config.ts        agentDir() / purgeHome() / systemPromptPath()
 │   └── util.ts
-└── test/                node --test test/*.test.mjs（124 用例）
+└── test/                node --test test/*.test.mjs（128 用例）
+    └── archive/         旧 new_neko 备份 + 旧伪造聊天 A/B 数据
 ```
 
 `complete.ts` / `panel.ts` / `fake-names.ts` / `block-notes.ts` 不 import pi-tui，所以测试能直接加载；
@@ -222,6 +227,7 @@ pi install git:github.com/UAayzr/pi-purge
 所以每块配了一句人话，写在 `src/block-notes.ts` 的 `BLOCK_NOTES` 里（键是块 id）：
 
 - 原版按纯标题行映射、neko 按 `## ` 标题映射，都用短代码 id（`SUP` / `ID` / `CAP` / `CRW` …）；neko 另有 `LANG` / `BODY`。
+  `DELIVERY_REMINDER` 两边同名（默认关）。
 - 两套共用同一张说明表。
 
 - **面板**：光标所在那一行的说明显示在表尾分隔线下面。
