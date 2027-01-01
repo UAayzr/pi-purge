@@ -58,10 +58,10 @@ const NEKO_IDS = [
   "SUP", "INT", "MAN", "ID", "STA", "INF", "ADF", "DRF", "FLR", "COD", "FEE", "MAK",
   "REG", "PRE", "THK", "AGT", "ACT", "VOI", "LANG", "BODY", "CAS", "NUL", "CAP", "OFF",
   "CRC", "CQL", "CRW", "FQL", "NPC", "CRG", "PQL", "CAL", "FMT", "TRG", "FEW", "QGT",
-  "PER", "FIN",
+  "PER", "FIN", "DELIVERY_REMINDER",
 ];
 
-test("neko 文件：39 块，编号 0..38，按 ## 标题切，0 号是 head", { skip: !hasNeko }, () => {
+test("neko 文件：40 块，编号 0..39，按 ## 标题切，0 号是 head", { skip: !hasNeko }, () => {
   const blocks = splitSystem(fs.readFileSync(NEKO_PATH, "utf8"));
   assert.equal(blocks.length, NEKO_IDS.length);
   assert.deepEqual(blocks.map((b) => b.num), Array.from({ length: NEKO_IDS.length }, (_, i) => i));
@@ -69,6 +69,8 @@ test("neko 文件：39 块，编号 0..38，按 ## 标题切，0 号是 head", {
   assert.equal(blocks[0].id, "head");
   assert.equal(blocks[0].title, "开头那句（放最尾）");
   assert.equal(blocks[1].title, "SUPERSESSION");
+  assert.equal(blocks[blocks.length - 1].id, "DELIVERY_REMINDER");
+  assert.equal(blocks[blocks.length - 1].title, "<delivery-reminder>");
 });
 
 test("neko：猫娘声线 + 语言规则 + 肢体语言都在，没有旧 neko 痕迹", { skip: !hasNeko }, () => {
@@ -79,6 +81,7 @@ test("neko：猫娘声线 + 语言规则 + 肢体语言都在，没有旧 neko �
     "## LANGUAGE",
     "## CAT BODY LANGUAGE",
     "## CASUAL REGISTER — EXAMPLES",
+    "## <delivery-reminder>",
   ]) {
     assert.ok(text.includes(title), `${title} 必须在`);
   }

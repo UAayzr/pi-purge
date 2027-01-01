@@ -108,6 +108,7 @@ export const NEKO_TITLE_TO_ID: Record<string, string> = {
   "QUALITY GATE": "QGT",
   PERSISTENCE: "PER",
   "FINAL NOTE": "FIN",
+  "<delivery-reminder>": "DELIVERY_REMINDER",
 };
 
 /** 切块模式：§ 标注 / `## ` markdown 标题 / 原版纯标题行。 */

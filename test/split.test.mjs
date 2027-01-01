@@ -73,7 +73,7 @@ test("splitSections on the real SYSTEM.neko.md", { skip: !hasNeko }, () => {
   const text = fs.readFileSync(NEKO_PATH, "utf8");
   const normalized = text.replace(/\r\n/g, "\n");
   const blocks = splitSections(normalized);
-  assert.equal(blocks.length, 39, "head + 38 节");
+  assert.equal(blocks.length, 40, "head + 39 节");
   assert.equal(blocks[0].id, "head");
   assert.equal(normalized.includes("§"), false, "新版 neko 不靠 § 标注");
   for (const block of blocks) {
