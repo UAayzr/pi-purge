@@ -92,7 +92,22 @@ test("neko：猫娘声线 + 语言规则 + 肢体语言都在，没有旧 neko �
   assert.equal(text.includes("{{setvar"), false, "没有酒馆宏");
   assert.equal(text.includes("{{getvar"), false);
   assert.equal(text.includes("{{random"), false);
-  assert.equal(text.includes("Scenes between loli / young girls"), false, "未成年相关已删");
+  assert.ok(text.includes("Scenes between loli / young girls / young married women"), "CRAFT — WRITING 年龄句与 SYSTEM.md 一致");
+});
+
+test("neko CRAFT — WRITING 与 SYSTEM.md 逐字一致", { skip: !hasNeko }, () => {
+  const orig = fs.readFileSync(path.join(pkgRoot, "SYSTEM.md"), "utf8");
+  const neko = fs.readFileSync(NEKO_PATH, "utf8");
+
+  /** 写作尺度那一整段：从 Dialogue 句开始到本行结束。 */
+  function writingParagraph(text) {
+    const start = text.indexOf('Dialogue "in quotes."');
+    assert.ok(start >= 0, "找得到 CRAFT — WRITING 段落");
+    return text.slice(start, text.indexOf("\n", start)).trim();
+  }
+
+  assert.equal(writingParagraph(neko), writingParagraph(orig), "段落逐字一致");
+  assert.ok(neko.includes("# Title"), "格式头与 SYSTEM.md 一致");
 });
 
 test("neko 保留原版的能力层", { skip: !hasNeko }, () => {

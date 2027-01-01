@@ -352,7 +352,7 @@ test("清单字数按当前开关状态：伪造思考关着时是 0", async () 
     await run("style neko");
     await run("fake-on");
     const neko = await run("list");
-    assert.match(neko, /\[开\]\s+580\s+协议段 EXECUTION CONTEXT/, "neko 协议段 580 字");
-    assert.match(neko, /\[开\]\s+1721\s+伪造思考/, "neko 五对全开 + 伪造思考 → 1721 字");
+    assert.match(neko, /\[开\]\s+599\s+协议段 EXECUTION CONTEXT/, "neko 协议段 599 字");
+    assert.match(neko, /\[开\]\s+1731\s+伪造思考/, "neko 五对全开 + 伪造思考 → 1731 字");
   });
 });

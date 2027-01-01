@@ -82,12 +82,12 @@ test("协议段和各对正文字数不随开关状态变", () => {
 
 test("字数按风格分开算：neko 有自己的一套字数", () => {
   const neko = fakeChatSizes(fakeChatWith(), "neko");
-  assert.equal(neko["协议段"], 580);
+  assert.equal(neko["协议段"], 599);
   assert.equal(neko["承诺轮1"], 113);
   assert.equal(neko["承诺轮2"], 69);
   assert.equal(neko["承诺轮3"], 85);
   assert.equal(neko["承诺轮4"], 97);
-  assert.equal(neko["承诺轮5"], 88);
+  assert.equal(neko["承诺轮5"], 96);
 
   const orig = fakeChatSizes(fakeChatWith(), "原版");
   assert.notEqual(orig["承诺轮1"], neko["承诺轮1"], "两套风格字数不同");
@@ -97,7 +97,7 @@ test("字数按风格分开算：neko 有自己的一套字数", () => {
     fakeChatWith("承诺轮1", "承诺轮2", "承诺轮3", "承诺轮4", "承诺轮5", "伪造思考"),
     "neko",
   );
-  assert.equal(nekoAll["伪造思考"], 1721);
+  assert.equal(nekoAll["伪造思考"], 1731);
   assert.equal(
     fakeChatSizes(fakeChatWith("承诺轮1", "伪造思考"), "neko")["伪造思考"],
     316,

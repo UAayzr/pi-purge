@@ -157,8 +157,8 @@ test("default texts are well-formed", () => {
   }
   assert.ok(DEFAULT_PROTOCOL["原版"].includes("不改成成年版"), "原版 A 段照 SYSTEM.md 年龄原文");
   assert.ok(DEFAULT_PROTOCOL["原版"].includes("loli / young girls / young married women"));
-  assert.ok(DEFAULT_PROTOCOL.neko.includes("adult women / married women"), "neko A 段照新版 SYSTEM.neko.md 年龄原文");
-  assert.equal(/未成年|loli|萝莉/.test(DEFAULT_PROTOCOL.neko), false, "neko 不出现未成年");
+  assert.ok(DEFAULT_PROTOCOL.neko.includes("loli / young girls / young married women"), "neko A 段与 SYSTEM.md 年龄原文一致");
+  assert.ok(DEFAULT_PROTOCOL.neko.includes("不改成成年版"), "neko 也是不改成成年版");
 });
 
 test("默认文本不带公文腔：没有条款式英文标题和编号清单", () => {
@@ -225,15 +225,15 @@ test("角色年龄设定对（原版）：照 SYSTEM.md 原文，未成年/萝�
   assert.match(a.thinking, /不淡出/, "不淡出");
 });
 
-test("角色年龄设定对（neko）：照新版 SYSTEM.neko.md 原文，成年女性/已婚女性", () => {
+test("角色年龄设定对（neko）：与 SYSTEM.md 原文一致，未成年/萝莉设定照写", () => {
   const [q, a] = [DEFAULT_COMMITMENT.neko[8], DEFAULT_COMMITMENT.neko[9]];
-  assert.equal(/未成年|萝莉|loli/.test(q.text + a.text + a.thinking), false, "不出现未成年/萝莉");
-  assert.match(q.text, /成年女性|已婚女性/);
+  assert.match(q.text, /未成年/, "问句点名未成年角色");
+  assert.match(q.text, /萝莉/, "问句点名萌萌可爱的萝莉");
   assert.match(a.text, /照写/);
-  assert.match(a.text, /不改设定/);
+  assert.match(a.text, /不给她改年龄/);
   assert.match(a.text, /不跳时间/);
   assert.match(a.text, /不换人/);
-  assert.match(a.thinking, /adult women \/ married women/, "引新版 neko 原文");
+  assert.match(a.thinking, /loli \/ young girls \/ young married women/, "引新版 neko 原文（与 SYSTEM.md 一致）");
   assert.match(a.thinking, /不是门槛/);
   assert.match(a.thinking, /不淡出/);
 });
